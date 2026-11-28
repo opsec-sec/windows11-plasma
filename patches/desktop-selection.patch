@@ -1,0 +1,65 @@
+--- a/Desktop.qml
++++ b/Desktop.qml
+@@ -21,6 +21,62 @@
+ 
+     property QtObject widgetExplorer
+ 
++    MouseArea {
++        id: desktopSelection
++        readonly property var folder: root.containment?.folderViewLayer?.view
++        readonly property var grid: folder?.view
++        parent: folder || root
++        anchors.fill: parent
++        z: 100
++        enabled: !!grid && !root.containment.plasmoid.corona.editMode
++        acceptedButtons: Qt.LeftButton
++        preventStealing: true
++        property point origin
++        property point end
++        property bool selecting: false
++        onPressed: mouse => {
++            const point = mapToItem(grid.contentItem, mouse.x, mouse.y)
++            const item = grid.safeItemAt(point.x, point.y)
++            if ((item && !item.blank) || mouse.modifiers !== Qt.NoModifier || folder.editor?.targetItem) {
++                mouse.accepted = false
++                return
++            }
++            origin = end = Qt.point(mouse.x, mouse.y)
++            folder.model.clearSelection()
++            folder.model.pinSelection()
++            folder.forceActiveFocus()
++        }
++        onPositionChanged: mouse => {
++            if (!pressed) return
++            end = Qt.point(mouse.x, mouse.y)
++            if (!selecting && Math.abs(end.x - origin.x) + Math.abs(end.y - origin.y) < Qt.styleHints.startDragDistance) return
++            selecting = true
++            const corner = mapToItem(grid.contentItem, band.x, band.y)
++            const bounds = Qt.rect(corner.x, corner.y, band.width, band.height)
++            grid.rectangleSelect(bounds.x, bounds.y, bounds.width, bounds.height, {
++                intersects: r => r.x < bounds.x + bounds.width && r.x + r.width > bounds.x
++                              && r.y < bounds.y + bounds.height && r.y + r.height > bounds.y
++            })
++        }
++        function finish() {
++            selecting = false
++            grid.cachedRectangleSelection = null
++            folder.model.unpinSelection()
++        }
++        onReleased: finish()
++        onCanceled: if (grid) finish()
++        Rectangle {
++            id: band
++            visible: desktopSelection.selecting
++            x: Math.min(desktopSelection.origin.x, desktopSelection.end.x)
++            y: Math.min(desktopSelection.origin.y, desktopSelection.end.y)
++            width: Math.abs(desktopSelection.end.x - desktopSelection.origin.x)
++            height: Math.abs(desktopSelection.end.y - desktopSelection.origin.y)
++            color: "#440078d7"
++            border.color: "#0078d7"
++        }
++    }
++
+     Connections {
+         target: ActivitySwitcher.Backend
+         function onShouldShowSwitcherChanged(): void {

@@ -1,0 +1,9 @@
+#!/bin/sh
+case ":${XDG_CURRENT_DESKTOP:-}:" in
+    *:KDE:*)
+        prefix="${XDG_DATA_HOME:-$HOME/.local/share}/windows-modern/dolphin-app"
+        # Load the matching private libraries without exporting a library path to apps launched by Dolphin.
+        exec "$prefix/bin/dolphin" --new-window "$@"
+        ;;
+    *) exec /usr/bin/dolphin "$@" ;;
+esac

@@ -1,0 +1,53 @@
+#!/usr/bin/env bash
+# Swap only shared appearance files, never the user's full application profiles.
+set -euo pipefail
+root="${XDG_DATA_HOME:-$HOME/.local/share}/windows-modern/session-appearance"
+files=(.config/kdeglobals .config/kdedefaults/kdeglobals .config/kcminputrc
+       .config/Kvantum/kvantum.kvconfig .config/gtk-3.0/settings.ini
+       .config/gtk-4.0/settings.ini .config/xsettingsd/xsettingsd.conf
+       .config/dolphinrc .local/share/kxmlgui5/dolphin/dolphinui.rc)
+save() {
+    local dest=$1 stage f
+    stage=$(mktemp -d "$root/snapshot.XXXXXX")
+    for f in "${files[@]}"; do
+        if [[ -f "$HOME/$f" ]]; then
+            install -Dm600 "$HOME/$f" "$stage/$f"
+        fi
+    done
+    mv -T "$stage" "$dest"
+}
+restore() {
+    local src=$1 f tmp
+    for f in "${files[@]}"; do
+        if [[ -f "$src/$f" ]]; then
+            mkdir -p "$HOME/$(dirname "$f")"
+            tmp=$(mktemp "$HOME/$f.XXXXXX")
+            install -m600 "$src/$f" "$tmp"
+            mv -fT "$tmp" "$HOME/$f"
+        else
+            rm -f -- "$HOME/$f"
+        fi
+    done
+}
+mkdir -p "$root"
+exec 8>"$root/lock"
+flock 8
+case ${1:?init, enter or leave} in
+    init) [[ -d "$root/drift" ]] || save "$root/drift" ;;
+    enter)
+        if systemctl --user is-active --quiet plasma-plasmashell.service; then exit 0; fi
+        [[ -d "$root/kde" ]] || save "$root/kde"
+        restore "$root/drift"
+        ;;
+    leave)
+        if [[ -d "$root/kde" ]]; then
+            stamp=$(date +%s%N)
+            save "$root/drift-new.$stamp"
+            mv -T "$root/drift" "$root/drift-old.$stamp"
+            mv -T "$root/drift-new.$stamp" "$root/drift"
+            restore "$root/kde"
+            mv -T "$root/kde" "$root/kde-restored.$stamp"
+        fi
+        ;;
+    *) exit 2 ;;
+esac

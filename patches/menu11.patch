@@ -1,0 +1,191 @@
+--- a/contents/ui/CompactRepresentation.qml
++++ b/contents/ui/CompactRepresentation.qml
+@@ -36,13 +36,18 @@
+     readonly property bool vertical: (plasmoid.formFactor == PlasmaCore.Types.Vertical)
+     readonly property bool useCustomButtonImage: (Plasmoid.configuration.useCustomButtonImage
+                                                   && Plasmoid.configuration.customButtonImage.length != 0)
+-    property QtObject dashWindow: null
++    MenuRepresentation {
++        id: dashWindow
++        visible: false
++    }
+ 
+     Plasmoid.status: dashWindow && dashWindow.visible ? PlasmaCore.Types.RequiresAttentionStatus : PlasmaCore.Types.PassiveStatus
+     Kirigami.Icon {
+         id: buttonIcon
+ 
+-        anchors.fill: parent
++        anchors.centerIn: parent
++        width: parent.width * 1.15
++        height: parent.height * 1.15
+         source: useCustomButtonImage ? Plasmoid.configuration.customButtonImage : Plasmoid.configuration.icon
+         active: mouseArea.containsMouse
+         smooth: true
+@@ -61,10 +66,10 @@
+         }
+     }
+ 
+-    Component.onCompleted: {
+-        dashWindow = Qt.createQmlObject("MenuRepresentation {}", root);
+-        plasmoid.activated.connect(function() {
+-            dashWindow.visible = !dashWindow.visible;
+-        });
++    Connections {
++        target: Plasmoid
++        function onActivated() {
++            dashWindow.toggle();
++        }
+     }
+ }
+--- a/contents/ui/MenuRepresentation.qml
++++ b/contents/ui/MenuRepresentation.qml
+@@ -40,20 +40,9 @@
+ 
+     objectName: "popupWindow"
+     flags: Qt.WindowStaysOnTopHint
+-    location: {
+-        if (Plasmoid.configuration.displayPosition === 1)
+-            return PlasmaCore.Types.Floating;
+-        else if (Plasmoid.configuration.displayPosition === 2)
+-            return PlasmaCore.Types.BottomEdge;
+-        else
+-            return Plasmoid.location;
+-    }
++    location: PlasmaCore.Types.Floating
+     hideOnWindowDeactivate: true
+ 
+-    // Ensure minimum dimensions to prevent empty dialog error
+-    width: Math.max(rootItem.width, 300)
+-    height: Math.max(rootItem.height, 200)
+-
+     property int iconSize: {
+         switch (Plasmoid.configuration.appsIconSize) {
+         case 0:
+@@ -103,14 +92,20 @@
+             x = pos.x;
+             y = pos.y;
+             reset();
+-            rootItem.loadFolders();
+-            rootItem.loadAllAppsFolders();
+-            rootItem.loadLaunchCounts();
++            reveal.restart();
++        } else {
++            reveal.stop();
++            view.currentIndex = 0;
++        }
++    }
++
++    function refreshAfterReveal() {
++            if (!visible) return;
+             if (Plasmoid.configuration.allAppsViewMode === 2) {
+                 ensureCategoryModel();
+             }
+-            if (weatherCard) {
+-                weatherCard.updateWeather();
++            if (Plasmoid.configuration.showWeather && weatherCard) {
++                weatherCard.fetchWeatherFromAPI();
+             }
+             // Trigger periodic background update check (throttled to once per 24 hours)
+             if (UpdateChecker.shouldCheckForUpdates(Plasmoid.configuration)) {
+@@ -124,9 +119,6 @@
+                     }
+                 });
+             }
+-        } else {
+-            view.currentIndex = 0;
+-        }
+     }
+ 
+     onHeightChanged: {
+@@ -169,7 +161,7 @@
+     function popupPosition(width, height) {
+         var screenAvail = kicker.availableScreenRect;
+         var screenGeom = kicker.screenGeometry;
+-        var screen = Qt.rect(screenAvail.x + screenGeom.x, screenAvail.y + screenGeom.y, screenAvail.width, screenAvail.height);
++        var screen = screenAvail.width > 0 && screenAvail.height > 0 ? screenAvail : screenGeom;
+ 
+         var offset = Kirigami.Units.smallSpacing;
+ 
+@@ -189,7 +181,8 @@
+             horizMidPoint = screen.x + (screen.width / 2);
+             vertMidPoint = screen.y + (screen.height / 2);
+             x = horizMidPoint - width / 2;
+-            y = screen.y + screen.height - height - offset - panelSvg.margins.top;
++            var panelTop = parent.mapToGlobal(0, 0).y;
++            y = Math.max(screen.y, Math.min(panelTop, screen.y + screen.height) - height - offset);
+         } else if (Plasmoid.location === PlasmaCore.Types.BottomEdge) {
+             horizMidPoint = screen.x + (screen.width / 2);
+             appletTopLeft = parent.mapToGlobal(0, 0);
+@@ -218,9 +211,20 @@
+         return Qt.rgba(color.r, color.g, color.b, alpha);
+     }
+ 
+-    mainItem: FocusScope {
++    FocusScope {
+         id: rootItem
+-
++        ParallelAnimation {
++            id: reveal
++            YAnimator { target: rootItem; from: rootItem.y + 8; to: rootItem.y; duration: Kirigami.Units.longDuration; easing.type: Easing.InOutSine }
++            OpacityAnimator { target: rootItem; from: 0.78; to: 1; duration: Kirigami.Units.longDuration; easing.type: Easing.InOutSine }
++            onFinished: root.refreshAfterReveal()
++        }
++        Connections {
++            target: Plasmoid.configuration
++            function onPinnedFoldersChanged() { rootItem.loadFolders(); }
++            function onAllAppsFoldersChanged() { rootItem.loadAllAppsFolders(); }
++            function onAppLaunchCountsChanged() { rootItem.loadLaunchCounts(); }
++        }
+ 
+         property int widthComputed: root.cellSizeWidth * Plasmoid.configuration.numberColumns + Kirigami.Units.gridUnit * 2
+ 
+@@ -241,13 +245,15 @@
+             }
+         }
+ 
+-        width: Math.max(widthComputed + Kirigami.Units.gridUnit * 2, 300)
+-        height: view.height + searchField.height + quickActionsBar.height + footer.height + Kirigami.Units.gridUnit * 3
+-
+-        Layout.minimumWidth: width
+-        Layout.maximumWidth: width
+-        Layout.minimumHeight: height
+-        Layout.maximumHeight: height
++        implicitWidth: Math.max(widthComputed + Kirigami.Units.gridUnit * 2, 300)
++        implicitHeight: Math.max(300, view.height + searchField.height + quickActionsBar.height + footer.height + Kirigami.Units.gridUnit * 3)
++        width: implicitWidth
++        height: implicitHeight
++
++        Layout.minimumWidth: implicitWidth
++        Layout.maximumWidth: implicitWidth
++        Layout.minimumHeight: implicitHeight
++        Layout.maximumHeight: implicitHeight
+ 
+         focus: true
+         onFocusChanged: searchField.focus = true
+@@ -899,7 +905,6 @@
+                 documentsGrid.currentIndex = -1;
+             }
+ 
+-            width: rootItem.widthComputed / 0.1
+             height: (root.cellSizeHeight * Plasmoid.configuration.numberRows)
+                   + (topRow.height * 2)
+                   + ((docsIconSize + Kirigami.Units.largeSpacing) * 5)
+@@ -1389,7 +1394,7 @@
+                         PlasmaExtras.Heading {
+                             color: colorWithAlpha(Kirigami.Theme.textColor, 0.8)
+                             level: 5
+-                            text: i18n("Recent documents")
++                            text: i18n("Recommended")
+                             Layout.leftMargin: Kirigami.Units.smallSpacing
+                             font.weight: Font.Bold
+                         }
+@@ -3293,6 +3298,9 @@
+     }
+ 
+     Component.onCompleted: {
++        rootItem.loadFolders();
++        rootItem.loadAllAppsFolders();
++        rootItem.loadLaunchCounts();
+         rootModel.refreshed.connect(setModels);
+         reset();
+         rootModel.refresh();
