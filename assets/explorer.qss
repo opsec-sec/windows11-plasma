@@ -77,7 +77,7 @@ QToolBar#explorerTabs QTabBar::tab:hover {
 }
 
 QToolBar#explorerTabs QTabBar::tab:selected {
-    background: #303030;
+    background: #292929;
 }
 
 QToolBar#explorerTabs QTabBar::close-button {

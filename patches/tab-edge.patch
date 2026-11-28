@@ -1,0 +1,50 @@
+diff --git a/src/dolphinmainwindow.cpp b/src/dolphinmainwindow.cpp
+index 1cfc76e..d75995e 100644
+--- a/src/dolphinmainwindow.cpp
++++ b/src/dolphinmainwindow.cpp
+@@ -8,6 +8,9 @@
+ 
+ #include "dolphinmainwindow.h"
+ #include "explorerhomelocation.h"
++#include <QPainter>
++#include <QTabBar>
++#include <QToolBar>
+ 
+ #include "admin/workerintegration.h"
+ #include "dolphin_generalsettings.h"
+@@ -242,12 +245,33 @@ DolphinMainWindow::DolphinMainWindow()
+             details->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+             commands->addWidget(details);
+         }
+-        auto *header = new QToolBar(this);
++        // The toolbar centers its children vertically. Carry the selected tab's
++        // flat bottom through that margin to the navigation row below it.
++        class TabStrip final : public QToolBar {
++        public:
++            using QToolBar::QToolBar;
++            QTabBar *tabs = nullptr;
++        protected:
++            void paintEvent(QPaintEvent *event) override
++            {
++                QToolBar::paintEvent(event);
++                if (!tabs || tabs->currentIndex() < 0) return;
++                QRect tab = tabs->tabRect(tabs->currentIndex()).intersected(tabs->rect());
++                if (tab.isEmpty()) return;
++                QPoint edge = tabs->mapTo(this, tab.bottomLeft());
++                QPainter(this).fillRect(edge.x(), edge.y() + 1, tab.width(),
++                                        height() - edge.y() - 1, QColor(41, 41, 41));
++            }
++        };
++        auto *header = new TabStrip(this);
+         header->setObjectName(QStringLiteral("explorerTabs"));
+         header->setWindowTitle(i18n("Tabs"));
+         header->setMovable(false);
+         header->setFloatable(false);
+-        header->addWidget(m_tabWidget->createHeaderTabs(header));
++        header->tabs = m_tabWidget->createHeaderTabs(header);
++        header->addWidget(header->tabs);
++        connect(header->tabs, &QTabBar::currentChanged, header, qOverload<>(&QWidget::update));
++        connect(header->tabs, &QTabBar::tabMoved, header, qOverload<>(&QWidget::update));
+         auto *plus = new QToolButton(header);
+         plus->setDefaultAction(actionCollection()->action(QStringLiteral("new_tab")));
+         plus->setIcon(fluentIcon(QStringLiteral("add"), QIcon::fromTheme(QStringLiteral("list-add"))));
