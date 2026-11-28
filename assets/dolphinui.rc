@@ -88,7 +88,6 @@
   <Action name="go_up"/>
   <Action name="view_redisplay"/>
   <Action name="url_navigators"/>
-  <Action name="toggle_search"/>
  </ToolBar>
  <ToolBar name="windowsExplorerCommands" position="top" newline="true" noMerge="1">
   <text>Команды</text>

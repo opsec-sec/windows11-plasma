@@ -1,5 +1,5 @@
 diff --git a/src/dolphinmainwindow.cpp b/src/dolphinmainwindow.cpp
-index c8e7e5f..e46659d 100644
+index c8e7e5f..08a4d59 100644
 --- a/src/dolphinmainwindow.cpp
 +++ b/src/dolphinmainwindow.cpp
 @@ -211,6 +211,41 @@ DolphinMainWindow::DolphinMainWindow()
@@ -21,9 +21,9 @@ index c8e7e5f..e46659d 100644
 +        insertToolBar(toolBar(), header);
 +        insertToolBarBreak(toolBar());
 +        auto *search = new QLineEdit(toolBar());
++        m_explorerSearch = search;
 +        search->setClearButtonEnabled(true);
-+        search->setMaximumWidth(245);
-+        search->setMinimumWidth(120);
++        search->setFixedWidth(qBound(110, width() / 4, 380));
 +        search->setPlaceholderText(i18n("Search this folder"));
 +        toolBar()->addWidget(search);
 +        connect(m_tabWidget, &DolphinTabWidget::currentUrlChanged, search, [search](const QUrl &url) {
@@ -44,8 +44,55 @@ index c8e7e5f..e46659d 100644
      stateChanged(QStringLiteral("new_file"));
  
      QClipboard *clipboard = QApplication::clipboard();
+@@ -620,6 +655,18 @@ void DolphinMainWindow::showEvent(QShowEvent *event)
+     }
+ }
+ 
++void DolphinMainWindow::resizeEvent(QResizeEvent *event)
++{
++    KXmlGuiWindow::resizeEvent(event);
++    if (m_explorerSearch) {
++        m_explorerSearch->setFixedWidth(qBound(110, width() / 4, 380));
++        auto *dock = qobject_cast<QDockWidget *>(m_placesPanel->parentWidget());
++        if (dock && !dock->isFloating()) {
++            resizeDocks({dock}, {qBound(125, width() * 18 / 100, 300)}, Qt::Horizontal);
++        }
++    }
++}
++
+ void DolphinMainWindow::closeEvent(QCloseEvent *event)
+ {
+     // Find out if Dolphin is closed directly by the user or
+diff --git a/src/dolphinmainwindow.h b/src/dolphinmainwindow.h
+index 50e944f..8085cc9 100644
+--- a/src/dolphinmainwindow.h
++++ b/src/dolphinmainwindow.h
+@@ -48,6 +48,7 @@ class KRecentFilesAction;
+ class KToolBarPopupAction;
+ class QToolButton;
+ class PlacesPanel;
++class QLineEdit;
+ class TerminalPanel;
+ class ServiceMenuShortcutManager;
+ 
+@@ -273,6 +274,7 @@ protected:
+ 
+     /** @see QWidget::showEvent() */
+     void showEvent(QShowEvent *event) override;
++    void resizeEvent(QResizeEvent *event) override;
+ 
+     /** @see QMainWindow::closeEvent() */
+     void closeEvent(QCloseEvent *event) override;
+@@ -791,6 +793,7 @@ private:
+ 
+     TerminalPanel *m_terminalPanel;
+     PlacesPanel *m_placesPanel;
++    QLineEdit *m_explorerSearch = nullptr;
+     bool m_tearDownFromPlacesRequested;
+ 
+     KToolBarPopupAction *m_backAction;
 diff --git a/src/dolphintabwidget.cpp b/src/dolphintabwidget.cpp
-index 7fbf10b..7904b09 100644
+index 7fbf10b..ae74294 100644
 --- a/src/dolphintabwidget.cpp
 +++ b/src/dolphintabwidget.cpp
 @@ -60,6 +60,49 @@ DolphinTabPage *DolphinTabWidget::currentTabPage() const
@@ -60,7 +107,7 @@ index 7fbf10b..7904b09 100644
 +    header->setTabsClosable(true);
 +    header->setMovable(true);
 +    header->setElideMode(Qt::ElideRight);
-+    header->setStyleSheet(QStringLiteral("QTabBar::tab { min-width: 140px; max-width: 220px; padding: 6px 10px; }"));
++    header->setStyleSheet(QStringLiteral("QTabBar::tab { width: 152px; padding: 6px 10px; }"));
 +    tabBar()->setMaximumHeight(0);
 +    auto synchronize = [this, header]() {
 +        QSignalBlocker guard(header);
