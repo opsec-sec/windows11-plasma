@@ -1,21 +1,23 @@
-# Windows 11 для KDE Plasma
+# Windows 11 for KDE Plasma
 
-Тёмное оформление, панель задач, меню «Пуск», системный трей, переключатель окон и изменённый Dolphin. В Dolphin вкладки находятся над навигацией, справа есть поле поиска, а на главной — быстрый доступ, избранное и недавние локальные файлы.
+**English** · [Русский](README.ru.md)
 
-![Рабочий стол KDE Plasma с меню «Пуск» и Dolphin](assets/desktop-preview.png)
+A Windows 11-style dark theme, taskbar, Start menu, system tray, window switcher, and customized Dolphin file manager. Dolphin places tabs above the navigation bar and the search box on the right. Its Home page shows Quick access, Favorites, and recent local files.
 
-## Установка
+![KDE Plasma desktop with the Start menu and Dolphin](assets/desktop-preview.png)
 
-Целевая система: Arch Linux, KDE Plasma 6.8.x, Dolphin 26.08.3. Нужны зависимости сборки Dolphin и Plasma-апплетов (C++20, Qt 6, KDE Frameworks 6, libplasma, ECM, CMake, Ninja), Git, Python 3, curl и Kvantum.
+## Installation
 
-Из графического сеанса KDE, от обычного пользователя:
+Target system: Arch Linux with KDE Plasma 6.8.x and Dolphin 26.08.3. You need the build dependencies for Dolphin and Plasma applets (a C++20 compiler, Qt 6, KDE Frameworks 6, libplasma, ECM, CMake, and Ninja), plus Git, Python 3, curl, and Kvantum.
+
+From the repository directory, run this as your regular user in a KDE graphical session:
 
 ```sh
 ./setup.sh
 ```
 
-Скрипт загружает закреплённые версии Dolphin, KDE-Windows-Modern и menu-11-next, применяет патчи и собирает компоненты. Установка **заменяет текущую раскладку панели Plasma**. Перед изменениями сохраняются настройки панели и Dolphin в `~/.local/share/windows-modern/before-setup.*`. Число параллельных задач сборки можно задать через `JOBS=2 ./setup.sh`.
+The script downloads pinned versions of Dolphin, KDE-Windows-Modern, and menu-11-next, applies patches, and builds the components. Installation **replaces your current Plasma panel layout**. Before making changes, the script backs up your panel and Dolphin settings to `~/.local/share/windows-modern/before-setup.*`. To limit the build to two parallel jobs, run `JOBS=2 ./setup.sh`.
 
-Системный `/usr/bin/dolphin` не заменяется. Пользовательский ярлык запускает модифицированный Dolphin в KDE, системный — в других сеансах. Обои и значок магазина загружаются отдельно с проверкой контрольных сумм.
+The system `/usr/bin/dolphin` stays in place. The desktop launcher opens the customized Dolphin in KDE and the system version in other sessions. The installer downloads the wallpaper and Store icon separately and verifies their checksums.
 
-Это реализация на KDE: системные диалоги, контекстные меню и некоторые детали геометрии отличаются от Windows. Полная установка на чистом профиле пока не проверена.
+This is a KDE implementation: system dialogs, context menus, and some layout details differ from Windows. A full installation on a fresh profile has not yet been tested.
