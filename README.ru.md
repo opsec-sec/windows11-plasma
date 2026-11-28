@@ -8,7 +8,7 @@
 
 ## Установка
 
-Целевая система: Arch Linux, KDE Plasma 6.8.x, Dolphin 26.08.3. Нужны зависимости сборки Dolphin и Plasma-апплетов (C++20, Qt 6, KDE Frameworks 6, libplasma, ECM, CMake, Ninja), Git, Python 3, curl и Kvantum.
+Целевая система: Arch Linux, KDE Plasma 6.8.x, Dolphin 26.08.3. Нужны зависимости сборки Dolphin и Plasma-апплетов (C++20, Qt 6, KDE Frameworks 6, libplasma, KF6 Purpose, ECM, CMake, Ninja), Git, Python 3, curl и Kvantum.
 
 Из графического сеанса KDE, от обычного пользователя:
 

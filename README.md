@@ -8,7 +8,7 @@ A Windows 11-style dark theme, taskbar, Start menu, system tray, window switcher
 
 ## Installation
 
-Target system: Arch Linux with KDE Plasma 6.8.x and Dolphin 26.08.3. You need the build dependencies for Dolphin and Plasma applets (a C++20 compiler, Qt 6, KDE Frameworks 6, libplasma, ECM, CMake, and Ninja), plus Git, Python 3, curl, and Kvantum.
+Target system: Arch Linux with KDE Plasma 6.8.x and Dolphin 26.08.3. You need the build dependencies for Dolphin and Plasma applets (a C++20 compiler, Qt 6, KDE Frameworks 6, libplasma, KF6 Purpose, ECM, CMake, and Ninja), plus Git, Python 3, curl, and Kvantum.
 
 From the repository directory, run this as your regular user in a KDE graphical session:
 

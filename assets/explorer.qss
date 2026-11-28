@@ -27,10 +27,14 @@ QToolBar#mainToolBar {
 }
 
 QToolBar#windowsExplorerCommands {
+    spacing: 6px;
     background: #191919;
     min-height: 43px;
     border-bottom: 1px solid #343434;
 }
+
+QToolBar#windowsExplorerCommands QToolButton { padding: 6px 8px; }
+QToolBar#windowsExplorerCommands QToolButton:disabled { color: #777777; }
 
 QToolBar::separator {
     width: 1px;

@@ -49,16 +49,15 @@ menu="$cache/menu11"
 checkout https://github.com/Jeysef/KDE-Windows-Modern.git f5d537260c0979eff8e175ed9b9b1218bacb3452 "$theme"
 checkout https://github.com/KDE/dolphin.git 2fdee206603fd3a21928984e9a3d404e82ae9890 "$dolphin"
 checkout https://github.com/Eisteed/menu-11-next.git eda5490e4e0b66c2bf7fe1c9594ab9ba605545c7 "$menu"
-if ! git -C "$dolphin" apply --reverse --check "$repo/patches/tab-edge.patch" 2>/dev/null; then
-  if ! git -C "$dolphin" apply --reverse --check "$repo/patches/explorer-home.patch" 2>/dev/null; then
-    if ! git -C "$dolphin" apply --reverse --check "$repo/patches/dolphin-appearance.patch" 2>/dev/null; then
-        apply_patch "$dolphin" "$repo/patches/dolphin.patch"
-        apply_patch "$dolphin" "$repo/patches/dolphin-appearance.patch"
-    fi
-    apply_patch "$dolphin" "$repo/patches/explorer-home.patch"
-  fi
-  apply_patch "$dolphin" "$repo/patches/tab-edge.patch"
-fi
+dolphin_patches=(dolphin dolphin-appearance explorer-home tab-edge command-icons)
+# Later patches can modify the context of earlier patches. Resume after the
+# newest installed patch rather than reverse-checking from the beginning.
+for ((i=${#dolphin_patches[@]}-1; i>=0; i--)); do
+    if git -C "$dolphin" apply --reverse --check "$repo/patches/${dolphin_patches[i]}.patch" 2>/dev/null; then break; fi
+done
+for patch_name in "${dolphin_patches[@]:i+1}"; do
+    apply_patch "$dolphin" "$repo/patches/$patch_name.patch"
+done
 apply_patch "$menu" "$repo/patches/menu11.patch"
 for component in dolphin tray; do
     src="$dolphin"

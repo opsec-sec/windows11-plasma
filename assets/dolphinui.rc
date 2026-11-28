@@ -92,10 +92,12 @@
  <ToolBar name="windowsExplorerCommands" position="top" newline="true" noMerge="1">
   <text>Команды</text>
   <Action name="new_menu"/>
+  <Separator/>
   <Action name="edit_cut"/>
   <Action name="edit_copy"/>
   <Action name="edit_paste"/>
   <Action name="renamefile"/>
+  <Action name="explorer_share"/>
   <Action name="movetotrash"/>
   <Separator/>
   <Action name="sort"/>
@@ -129,6 +131,9 @@
   </disable>
  </State>
  <ActionProperties scheme="Default">
+  <Action name="new_menu" iconText="New"/>
+  <Action name="sort" iconText="Sort"/>
+  <Action name="explorer_share" priority="0"/>
   <Action name="compact" priority="0"/>
   <Action name="details" priority="0"/>
   <Action name="edit_copy" priority="0"/>

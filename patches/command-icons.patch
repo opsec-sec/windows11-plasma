@@ -1,0 +1,96 @@
+diff --git a/src/CMakeLists.txt b/src/CMakeLists.txt
+index 319c551..34e3780 100644
+--- a/src/CMakeLists.txt
++++ b/src/CMakeLists.txt
+@@ -483,8 +483,10 @@ target_sources(dolphinstatic PRIVATE
+     ${dolphin_dbus_SRCS}
+ )
+ 
++find_package(KF6Purpose REQUIRED)
+ target_link_libraries(dolphinstatic
+     dolphinprivate
++    KF6::PurposeWidgets
+     KF6::CoreAddons
+     KF6::GuiAddons
+     KF6::KCMUtils
+diff --git a/src/dolphinmainwindow.cpp b/src/dolphinmainwindow.cpp
+index d75995e..02b99c3 100644
+--- a/src/dolphinmainwindow.cpp
++++ b/src/dolphinmainwindow.cpp
+@@ -8,6 +8,10 @@
+ 
+ #include "dolphinmainwindow.h"
+ #include "explorerhomelocation.h"
++#include <Purpose/AlternativesModel>
++#include <Purpose/Menu>
++#include <QJsonArray>
++#include <QDesktopServices>
+ #include <QPainter>
+ #include <QTabBar>
+ #include <QToolBar>
+@@ -184,6 +188,31 @@ DolphinMainWindow::DolphinMainWindow()
+ 
+     m_actionTextHelper = new SelectionMode::ActionTextHelper(this);
+     setupActions();
++    auto *share = new Purpose::Menu(this);
++    share->setTitle(i18n("Share"));
++    share->model()->setPluginType(QStringLiteral("Export"));
++    auto *shareAction = share->menuAction();
++    actionCollection()->addAction(QStringLiteral("explorer_share"), shareAction);
++    shareAction->setEnabled(false);
++    connect(this, &DolphinMainWindow::selectionChanged, share, [shareAction](const KFileItemList &items) {
++        shareAction->setEnabled(!items.isEmpty());
++    });
++    connect(share, &QMenu::aboutToShow, this, [this, share] {
++        if (!m_activeViewContainer) return;
++        const KFileItemListProperties selection(m_activeViewContainer->view()->selectedItems());
++        QJsonArray urls;
++        for (const auto &url : selection.urlList()) urls.append(url.toString());
++        share->model()->setInputData({{QStringLiteral("urls"), urls},
++                                     {QStringLiteral("mimeType"), selection.mimeType().isEmpty() ? QStringLiteral("*/*") : selection.mimeType()}});
++        share->reload();
++    });
++    connect(share, &Purpose::Menu::finished, this, [this](const QJsonObject &result, int error, const QString &message) {
++        if (!error && result.contains(QStringLiteral("url"))) {
++            QDesktopServices::openUrl(QUrl(result.value(QStringLiteral("url")).toString()));
++        } else if (error && error != KIO::ERR_USER_CANCELED) {
++            showErrorMessage(message);
++        }
++    });
+ 
+     m_actionHandler = new DolphinViewActionHandler(actionCollection(), m_actionTextHelper, this);
+     connect(m_actionHandler, &DolphinViewActionHandler::createDirectoryTriggered, this, &DolphinMainWindow::createDirectory);
+@@ -223,9 +252,10 @@ DolphinMainWindow::DolphinMainWindow()
+         };
+         const std::pair<const char *, const char *> icons[] = {
+             {"go_back", "arrow_left"}, {"go_forward", "arrow_right"}, {"go_up", "arrow_up"},
+-            {"view_redisplay", "arrow_clockwise"}, {"new_menu", "add"}, {"edit_cut", "cut"},
++            {"view_redisplay", "arrow_clockwise"}, {"new_menu", "add_circle"}, {"edit_cut", "cut"},
+             {"edit_copy", "copy"}, {"edit_paste", "clipboard_paste"}, {"renamefile", "rename"},
+-            {"movetotrash", "delete"}, {"sort", "arrow_sort"}, {"view_settings", "grid"},
++            {"explorer_share", "share"}, {"movetotrash", "delete"}, {"sort", "arrow_sort"},
++            {"view_settings", "text_bullet_list_square"}, {"toggle_filter", "filter"},
+             {"hamburger_menu", "more_horizontal"},
+         };
+         for (const auto &[name, icon] : icons) {
+@@ -235,7 +265,19 @@ DolphinMainWindow::DolphinMainWindow()
+         }
+         toolBar()->setIconSize(QSize(20, 20));
+         if (auto *commands = findChild<QToolBar *>(QStringLiteral("windowsExplorerCommands"))) {
+-            commands->setIconSize(QSize(20, 20));
++            commands->setIconSize(QSize(18, 18));
++            const QStringList homeUnavailable{QStringLiteral("new_menu"), QStringLiteral("edit_cut"), QStringLiteral("edit_copy"),
++                                              QStringLiteral("edit_paste"), QStringLiteral("renamefile"), QStringLiteral("explorer_share"),
++                                              QStringLiteral("movetotrash"), QStringLiteral("sort")};
++            for (const auto &name : homeUnavailable) {
++                auto *action = actionCollection()->action(name);
++                auto *button = commands->widgetForAction(action);
++                if (!button) continue;
++                // Home is a dashboard: its tiles are navigation links, not a file selection.
++                connect(m_tabWidget, &DolphinTabWidget::currentUrlChanged, button, [button, action](const QUrl &url) {
++                    button->setEnabled(!url.matches(explorerHomeLocation(), QUrl::StripTrailingSlash) && action->isEnabled());
++                });
++            }
+             auto *spacer = new QWidget(commands);
+             spacer->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
+             commands->addWidget(spacer);
