@@ -15,6 +15,10 @@ for library in "$build_dolphin"/bin/libdolphin*.so.6; do
     mv -f "$prefix/lib/$name.new" "$prefix/lib/$name"
 done
 install -m755 "$(dirname "$0")/explorer-launcher" "$prefix/explorer-launcher"
+assets="$(dirname "$0")/../assets"
+install -m644 "$assets/explorer.qss" "$prefix/explorer.qss"
+mkdir -p "$prefix/fluent"
+install -m644 "$assets/fluent/"*.svg "$assets/fluent/LICENSE" "$prefix/fluent/"
 python3 - "$prefix/explorer-launcher" "$data/applications/org.kde.dolphin.desktop" <<'PY'
 from pathlib import Path
 import sys

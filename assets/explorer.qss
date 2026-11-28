@@ -1,0 +1,142 @@
+QMainWindow {
+    background: #191919;
+    separator-width: 1px;
+    separator-height: 1px;
+}
+
+QMainWindow::separator {
+    background: #303030;
+}
+
+QToolBar {
+    background: #202020;
+    border: none;
+    spacing: 3px;
+    padding: 4px 8px;
+}
+
+QToolBar#explorerTabs {
+    padding: 4px 8px 0;
+}
+
+QToolBar#mainToolBar {
+    spacing: 5px;
+    padding: 5px 8px;
+    background: #292929;
+    min-height: 35px;
+}
+
+QToolBar#windowsExplorerCommands {
+    background: #191919;
+    min-height: 43px;
+    border-bottom: 1px solid #343434;
+}
+
+QToolBar::separator {
+    width: 1px;
+    background: #3a3a3a;
+    margin: 5px 4px;
+}
+
+QToolBar QToolButton, QToolButton#explorerQuickAccess {
+    border: none;
+    border-radius: 4px;
+    padding: 5px;
+    background: transparent;
+}
+
+QToolBar QToolButton:hover, QToolButton#explorerQuickAccess:hover {
+    background: #343434;
+}
+
+QToolBar QToolButton:pressed, QToolBar QToolButton:checked {
+    background: #2b2b2b;
+}
+
+QToolBar QToolButton::menu-button {
+    border: none;
+    width: 13px;
+}
+
+QToolBar#mainToolBar QToolButton::menu-indicator {
+    image: none;
+    width: 0;
+}
+
+QToolBar#explorerTabs QTabBar::tab {
+    background: transparent;
+    border: none;
+    border-top-left-radius: 6px;
+    border-top-right-radius: 6px;
+    min-width: 202px;
+    padding: 5px 10px;
+}
+
+QToolBar#explorerTabs QTabBar::tab:hover {
+    background: #2a2a2a;
+}
+
+QToolBar#explorerTabs QTabBar::tab:selected {
+    background: #303030;
+}
+
+QToolBar#explorerTabs QTabBar::close-button {
+    image: url(fluent/dismiss.svg);
+    subcontrol-position: right;
+    right: 4px;
+    width: 14px;
+    height: 14px;
+}
+
+QToolBar#explorerTabs QTabBar::close-button:hover {
+    background: #454545;
+    border-radius: 3px;
+}
+
+KUrlNavigator {
+    background: #2b2b2b;
+    border: 1px solid #3d3d3d;
+    border-radius: 4px;
+    min-height: 28px;
+}
+
+KUrlNavigator QToolButton, KUrlNavigator QPushButton {
+    background: transparent;
+}
+
+QLineEdit#explorerSearch {
+    color: #f4f4f4;
+    background: #2b2b2b;
+    border: 1px solid #3d3d3d;
+    border-radius: 4px;
+    min-height: 28px;
+    padding: 0 6px;
+}
+
+QLineEdit#explorerSearch:focus {
+    border-bottom-color: #60cdff;
+}
+
+QWidget#explorerHomeBody, QTreeWidget#explorerHomeList {
+    background: #191919;
+}
+
+QTreeWidget#explorerHomeList::item:hover {
+    background: #292929;
+}
+
+DolphinStatusBar {
+    background: #202020;
+    border-top: 1px solid #303030;
+}
+
+QToolButton#homeHeading {
+    border: none; background: transparent; font-weight: 600;
+    padding: 6px 0; min-height: 23px;
+}
+QLabel#tilePath { color: #c3c3c3; }
+QTreeWidget#explorerHomeList { border: none; padding-left: 28px; }
+QTreeWidget#explorerHomeList::item { min-height: 32px; }
+QListWidget#explorerSidebar { background: #191919; border-right: 1px solid #343434; }
+QListWidget#explorerSidebar::item { height: 31px; padding-left: 12px; }
+QListWidget#explorerSidebar::item:selected { background: #343434; color: white; }

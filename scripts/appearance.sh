@@ -34,7 +34,8 @@ install -Dm644 "$repo/assets/ExplorerWindowsDark.colors" "$data/color-schemes/Ex
 install -Dm644 "$repo/assets/dolphinui.rc" "$data/kxmlgui5/dolphin/dolphinui.rc"
 for entry in 'General AlwaysShowTabBar true' 'General HomeUrl placeholder' 'General RememberOpenedTabs false' \
     'General ModifiedStartupSettings true' 'General SortingChoice NaturalSorting' 'General DynamicView false' \
-    'General GlobalViewProps false' 'General ShowFullPath true' 'General ShowStatusBar FullWidth' \
+    'General GlobalViewProps false' 'General ShowFullPath false' 'General ShowStatusBar FullWidth' \
+    'General ShowZoomSlider false' \
     'DetailsMode ExpandableFolders false' 'DetailsMode PreviewSize 16' 'DetailsMode IconSize 16' \
     'UiSettings ColorScheme ExplorerWindowsDark'; do
     read -r group key value <<<"$entry"

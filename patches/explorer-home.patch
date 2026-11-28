@@ -1,0 +1,376 @@
+diff --git a/src/dolphinmainwindow.cpp b/src/dolphinmainwindow.cpp
+index feec1ce..1cfc76e 100644
+--- a/src/dolphinmainwindow.cpp
++++ b/src/dolphinmainwindow.cpp
+@@ -7,6 +7,7 @@
+  */
+ 
+ #include "dolphinmainwindow.h"
++#include "explorerhomelocation.h"
+ 
+ #include "admin/workerintegration.h"
+ #include "dolphin_generalsettings.h"
+@@ -232,6 +233,14 @@ DolphinMainWindow::DolphinMainWindow()
+         toolBar()->setIconSize(QSize(20, 20));
+         if (auto *commands = findChild<QToolBar *>(QStringLiteral("windowsExplorerCommands"))) {
+             commands->setIconSize(QSize(20, 20));
++            auto *spacer = new QWidget(commands);
++            spacer->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
++            commands->addWidget(spacer);
++            auto *details = new QToolButton(commands);
++            details->setDefaultAction(actionCollection()->action(QStringLiteral("show_information_panel")));
++            details->setText(i18n("Details"));
++            details->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
++            commands->addWidget(details);
+         }
+         auto *header = new QToolBar(this);
+         header->setObjectName(QStringLiteral("explorerTabs"));
+@@ -257,7 +266,9 @@ DolphinMainWindow::DolphinMainWindow()
+         toolBar()->addWidget(search);
+         connect(m_tabWidget, &DolphinTabWidget::currentUrlChanged, search, [search](const QUrl &url) {
+             search->clear();
+-            search->setPlaceholderText(i18n("Search %1", url.fileName().isEmpty() ? url.toDisplayString() : url.fileName()));
++            const auto name = url.matches(explorerHomeLocation(), QUrl::StripTrailingSlash)
++                ? i18n("Home") : (url.fileName().isEmpty() ? url.toDisplayString() : url.fileName());
++            search->setPlaceholderText(i18n("Search %1", name));
+         });
+         connect(search, &QLineEdit::returnPressed, this, [this, search] {
+             if (!m_activeViewContainer || search->text().trimmed().isEmpty()) {
+@@ -686,7 +697,7 @@ void DolphinMainWindow::resizeEvent(QResizeEvent *event)
+         m_explorerSearch->setFixedWidth(qBound(110, width() / 4, 380));
+         auto *dock = qobject_cast<QDockWidget *>(m_placesPanel->parentWidget());
+         if (dock && !dock->isFloating()) {
+-            resizeDocks({dock}, {qBound(125, width() * 18 / 100, 300)}, Qt::Horizontal);
++            resizeDocks({dock}, {qBound(125, width() * 14 / 100, 280)}, Qt::Horizontal);
+         }
+     }
+ }
+diff --git a/src/dolphinplacesmodelsingleton.cpp b/src/dolphinplacesmodelsingleton.cpp
+index 40fb930..b6900a2 100644
+--- a/src/dolphinplacesmodelsingleton.cpp
++++ b/src/dolphinplacesmodelsingleton.cpp
+@@ -5,6 +5,8 @@
+  */
+ 
+ #include "dolphinplacesmodelsingleton.h"
++#include "explorerhomelocation.h"
++#include <KLocalizedString>
+ #include "trash/dolphintrash.h"
+ #include "views/draganddrophelper.h"
+ 
+@@ -18,6 +20,12 @@ DolphinPlacesModel::DolphinPlacesModel(QObject *parent)
+     : KFilePlacesModel(parent)
+ {
+     connect(&Trash::instance(), &Trash::emptinessChanged, this, &DolphinPlacesModel::slotTrashEmptinessChanged);
++    const QUrl home = explorerHomeLocation();
++    if (url(closestItem(home)) != home) {
++        addPlace(i18n("Home"), home, QStringLiteral("user-home"), QCoreApplication::applicationName());
++        const QModelIndex added = closestItem(home);
++        if (url(added) == home) movePlace(added.row(), 0);
++    }
+ }
+ 
+ DolphinPlacesModel::~DolphinPlacesModel() = default;
+diff --git a/src/dolphintabwidget.cpp b/src/dolphintabwidget.cpp
+index 31596b8..ae416c5 100644
+--- a/src/dolphintabwidget.cpp
++++ b/src/dolphintabwidget.cpp
+@@ -5,6 +5,7 @@
+  */
+ 
+ #include "dolphintabwidget.h"
++#include "explorerhomelocation.h"
+ 
+ #include "dolphin_generalsettings.h"
+ #include "dolphintabbar.h"
+@@ -79,9 +80,11 @@ QTabBar *DolphinTabWidget::createHeaderTabs(QWidget *parent)
+             header->removeTab(header->count() - 1);
+         }
+         for (int i = 0; i < count(); ++i) {
+-            header->setTabText(i, tabText(i));
++            const bool home = tabPageAt(i)->activeViewContainer()->url().matches(explorerHomeLocation(), QUrl::StripTrailingSlash);
++            header->setTabText(i, home && tabPageAt(i)->customLabel().isEmpty() ? i18n("Home") : tabText(i));
+             header->setTabToolTip(i, tabToolTip(i));
+-            header->setTabIcon(i, tabIcon(i).isNull() ? QIcon::fromTheme(QStringLiteral("folder")) : tabIcon(i));
++            header->setTabIcon(i, home ? QIcon::fromTheme(QStringLiteral("user-home")) :
++                (tabIcon(i).isNull() ? QIcon::fromTheme(QStringLiteral("folder")) : tabIcon(i)));
+         }
+         header->setCurrentIndex(currentIndex());
+     };
+diff --git a/src/explorerhome.h b/src/explorerhome.h
+index 75051b4..2142ffa 100644
+--- a/src/explorerhome.h
++++ b/src/explorerhome.h
+@@ -14,6 +14,7 @@
+ #include <QMenu>
+ #include <QMimeDatabase>
+ #include <QScrollArea>
++#include <QResizeEvent>
+ #include <QStandardPaths>
+ #include <QToolButton>
+ #include <QTreeWidget>
+@@ -32,20 +33,21 @@ public:
+         body->setObjectName(QStringLiteral("explorerHomeBody"));
+         setWidget(body);
+         auto *layout = new QVBoxLayout(body);
+-        layout->setContentsMargins(24, 18, 24, 12);
+-        layout->setSpacing(10);
+-        layout->addWidget(new QLabel(i18n("Quick access"), body));
+-        auto *tiles = new QGridLayout;
+-        layout->addLayout(tiles);
++        layout->setContentsMargins(28, 19, 20, 12);
++        layout->setSpacing(8);
++        auto *tileArea = new QWidget(body);
++        tiles = new QGridLayout(tileArea);
++        tiles->setContentsMargins(27, 4, 0, 12);
++        tiles->setSpacing(4);
++        addSection(layout, i18n("Quick access"), tileArea);
+         const std::pair<QStandardPaths::StandardLocation, QString> locations[] = {
+             {QStandardPaths::DesktopLocation, QStringLiteral("user-desktop")},
+-            {QStandardPaths::DocumentsLocation, QStringLiteral("folder-documents")},
+             {QStandardPaths::DownloadLocation, QStringLiteral("folder-downloads")},
+-            {QStandardPaths::MusicLocation, QStringLiteral("folder-music")},
++            {QStandardPaths::DocumentsLocation, QStringLiteral("folder-documents")},
+             {QStandardPaths::PicturesLocation, QStringLiteral("folder-pictures")},
++            {QStandardPaths::MusicLocation, QStringLiteral("folder-music")},
+             {QStandardPaths::MoviesLocation, QStringLiteral("folder-videos")},
+         };
+-        int index = 0;
+         for (const auto &[location, icon] : locations) {
+             const QString path = QStandardPaths::writableLocation(location);
+             if (!QFileInfo(path).isDir()) {
+@@ -54,20 +56,35 @@ public:
+             auto *button = new QToolButton(body);
+             button->setObjectName(QStringLiteral("explorerQuickAccess"));
+             button->setAutoRaise(true);
+-            button->setText(QStandardPaths::displayName(location));
+-            button->setIcon(QIcon::fromTheme(icon));
+-            button->setIconSize(QSize(32, 32));
+-            button->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+-            button->setMinimumHeight(52);
++            const QString name = location == QStandardPaths::MoviesLocation ? i18n("Videos") : QStandardPaths::displayName(location);
++            button->setAccessibleName(name);
++            auto *row = new QHBoxLayout(button);
++            row->setContentsMargins(4, 3, 3, 3);
++            row->setSpacing(12);
++            auto *picture = new QLabel(button);
++            picture->setPixmap(QIcon::fromTheme(icon).pixmap(QSize(56, 56), devicePixelRatioF()));
++            row->addWidget(picture);
++            auto *labels = new QVBoxLayout;
++            labels->setSpacing(0);
++            labels->addWidget(new QLabel(name, button));
++            auto *subtitle = new QLabel(QFileInfo(path).absolutePath(), button);
++            subtitle->setObjectName(QStringLiteral("tilePath"));
++            subtitle->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
++            labels->addWidget(subtitle);
++            auto *pin = new QLabel(button);
++            pin->setPixmap(QIcon::fromTheme(QStringLiteral("window-pin")).pixmap(12, 12));
++            labels->addWidget(pin);
++            row->addLayout(labels, 1);
++            button->setFixedHeight(68);
++            button->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
+             button->setToolTip(path);
+-            tiles->addWidget(button, index / 3, index % 3, Qt::AlignLeft);
++            buttons.append(button);
+             connect(button, &QToolButton::clicked, this, [this, path] { m_navigate(QUrl::fromLocalFile(path)); });
+-            ++index;
+         }
+-        layout->addWidget(new QLabel(i18n("Favorites"), body));
+-        favorites = makeList(body, layout);
+-        layout->addWidget(new QLabel(i18n("Recent files"), body));
+-        recent = makeList(body, layout);
++        favorites = makeList(body);
++        addSection(layout, i18n("Favorites"), favorites);
++        recent = makeList(body);
++        addSection(layout, i18n("Recent"), recent);
+         layout->addStretch();
+     }
+ 
+@@ -87,7 +104,8 @@ public:
+         }
+         for (auto *list : {favorites, recent}) {
+             if (!list->topLevelItemCount()) {
+-                auto *empty = new QTreeWidgetItem(list, {list == favorites ? i18n("No favorites yet") : i18n("No recent files")});
++                auto *empty = new QTreeWidgetItem(list, {list == favorites ? i18n("After you’ve pinned some files, we’ll show them here.") : i18n("No recent files")});
++                empty->setFirstColumnSpanned(true);
+                 empty->setFlags(Qt::NoItemFlags);
+             }
+             list->setFixedHeight(list->sizeHintForRow(0) * list->topLevelItemCount() + 4);
+@@ -95,6 +113,36 @@ public:
+     }
+ 
+ private:
++    QGridLayout *tiles = nullptr;
++    QList<QToolButton *> buttons;
++    int columns = 0;
++    void resizeEvent(QResizeEvent *event) override
++    {
++        QScrollArea::resizeEvent(event);
++        const int count = qBound(1, (viewport()->width() - 75) / 198, 4);
++        if (!tiles || buttons.isEmpty() || count == columns) return;
++        columns = count;
++        for (int i = 0; i < buttons.size(); ++i) {
++            tiles->removeWidget(buttons[i]);
++            tiles->addWidget(buttons[i], i / columns, i % columns);
++        }
++    }
++    void addSection(QVBoxLayout *layout, const QString &name, QWidget *content)
++    {
++        auto *heading = new QToolButton(widget());
++        heading->setObjectName(QStringLiteral("homeHeading"));
++        heading->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
++        heading->setText(name);
++        heading->setArrowType(Qt::DownArrow);
++        heading->setCheckable(true);
++        heading->setChecked(true);
++        connect(heading, &QToolButton::toggled, content, [heading, content](bool expanded) {
++            content->setVisible(expanded);
++            heading->setArrowType(expanded ? Qt::DownArrow : Qt::RightArrow);
++        });
++        layout->addWidget(heading, 0, Qt::AlignLeft);
++        layout->addWidget(content);
++    }
+     KConfigGroup settings() const { return KConfigGroup(KSharedConfig::openConfig(), QStringLiteral("ExplorerHome")); }
+     void addFile(QTreeWidget *list, const QUrl &url)
+     {
+@@ -111,7 +159,7 @@ private:
+         item->setToolTip(0, info.filePath());
+         item->setIcon(0, QIcon::fromTheme(QMimeDatabase().mimeTypeForFile(info, QMimeDatabase::MatchExtension).iconName()));
+     }
+-    QTreeWidget *makeList(QWidget *body, QVBoxLayout *layout)
++    QTreeWidget *makeList(QWidget *body)
+     {
+         auto *list = new QTreeWidget(body);
+         list->setObjectName(QStringLiteral("explorerHomeList"));
+@@ -124,7 +172,6 @@ private:
+         list->header()->setSectionResizeMode(0, QHeaderView::Stretch);
+         list->header()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
+         list->header()->setSectionResizeMode(2, QHeaderView::Stretch);
+-        layout->addWidget(list);
+         connect(list, &QTreeWidget::itemActivated, this, [](QTreeWidgetItem *item) {
+             const QUrl url = item->data(0, Qt::UserRole).toUrl();
+             if (url.isLocalFile()) {
+diff --git a/src/explorerhomelocation.h b/src/explorerhomelocation.h
+new file mode 100644
+index 0000000..f65af9d
+--- /dev/null
++++ b/src/explorerhomelocation.h
+@@ -0,0 +1,10 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++#pragma once
++#include <QStandardPaths>
++#include <QUrl>
++
++inline QUrl explorerHomeLocation()
++{
++    return QUrl::fromLocalFile(QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation)
++                              + QStringLiteral("/windows-modern/Explorer Home"));
++}
+diff --git a/src/panels/places/placespanel.cpp b/src/panels/places/placespanel.cpp
+index ed23418..2b37cd0 100644
+--- a/src/panels/places/placespanel.cpp
++++ b/src/panels/places/placespanel.cpp
+@@ -10,6 +10,8 @@
+  */
+ 
+ #include "placespanel.h"
++#include "explorerhomelocation.h"
++#include <QListWidget>
+ 
+ #include "dolphin_generalsettings.h"
+ #include "dolphin_placespanelsettings.h"
+@@ -69,6 +71,44 @@ PlacesPanel::PlacesPanel(QWidget *parent)
+     });
+ 
+     readSettings();
++    m_homeLinks = new QListWidget(this);
++    m_homeLinks->setObjectName(QStringLiteral("explorerSidebar"));
++    m_homeLinks->setFrameShape(QFrame::NoFrame);
++    m_homeLinks->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
++    auto link = [this](const QString &text, const QString &icon, const QUrl &target) {
++        auto *item = new QListWidgetItem(QIcon::fromTheme(icon), text, m_homeLinks);
++        item->setData(Qt::UserRole, target);
++        item->setToolTip(target.toDisplayString(QUrl::PreferLocalFile));
++    };
++    auto gap = [this]() {
++        auto *space = new QListWidgetItem(m_homeLinks);
++        space->setFlags(Qt::NoItemFlags);
++        space->setSizeHint(QSize(1, 18));
++    };
++    link(i18n("Home"), QStringLiteral("user-home"), explorerHomeLocation());
++    link(i18n("Gallery"), QStringLiteral("folder-pictures"), QUrl::fromLocalFile(QStandardPaths::writableLocation(QStandardPaths::PicturesLocation)));
++    gap();
++    const std::pair<QStandardPaths::StandardLocation, const char *> shortcuts[] = {
++        {QStandardPaths::DesktopLocation, "user-desktop"}, {QStandardPaths::DownloadLocation, "folder-downloads"},
++        {QStandardPaths::DocumentsLocation, "folder-documents"}, {QStandardPaths::PicturesLocation, "folder-pictures"},
++        {QStandardPaths::MusicLocation, "folder-music"}, {QStandardPaths::MoviesLocation, "folder-videos"},
++    };
++    for (const auto &[location, icon] : shortcuts) {
++        const QString path = QStandardPaths::writableLocation(location);
++        if (QFileInfo(path).isDir())
++            link(location == QStandardPaths::MoviesLocation ? i18n("Videos") : QStandardPaths::displayName(location), QLatin1String(icon), QUrl::fromLocalFile(path));
++    }
++    gap();
++    link(i18n("This PC"), QStringLiteral("computer"), QUrl::fromLocalFile(QStringLiteral("/")));
++    link(i18n("Network"), QStringLiteral("network-workgroup"), QUrl(QStringLiteral("remote:/")));
++    m_homeLinks->setCurrentRow(0);
++    auto activate = [this](QListWidgetItem *item) {
++        const QUrl target = item->data(Qt::UserRole).toUrl();
++        if (target.isValid()) Q_EMIT placeActivated(target);
++    };
++    connect(m_homeLinks, &QListWidget::itemClicked, this, activate);
++    connect(m_homeLinks, &QListWidget::itemActivated, this, activate);
++    m_homeLinks->hide();
+ 
+     // Set the model here so that it's loaded in time for the sizeHint to properly apply (setting it upon showEvent is too late)
+     auto *placesModel = DolphinPlacesModelSingleton::instance().placesModel();
+@@ -90,6 +130,21 @@ PlacesPanel::~PlacesPanel() = default;
+ void PlacesPanel::setUrl(const QUrl &url)
+ {
+     KFilePlacesView::setUrl(url);
++    if (m_homeLinks) {
++        const bool home = url.matches(explorerHomeLocation(), QUrl::StripTrailingSlash);
++        m_homeLinks->setVisible(home);
++        if (home) {
++            m_homeLinks->setGeometry(rect());
++            m_homeLinks->raise();
++            m_homeLinks->setCurrentRow(0);
++        }
++    }
++}
++
++void PlacesPanel::resizeEvent(QResizeEvent *event)
++{
++    KFilePlacesView::resizeEvent(event);
++    if (m_homeLinks) m_homeLinks->setGeometry(rect());
+ }
+ 
+ QList<QAction *> PlacesPanel::customContextMenuActions() const
+diff --git a/src/panels/places/placespanel.h b/src/panels/places/placespanel.h
+index 3bacfcb..68dec1e 100644
+--- a/src/panels/places/placespanel.h
++++ b/src/panels/places/placespanel.h
+@@ -17,6 +17,7 @@
+ #include <Solid/SolidNamespace> // Solid::ErrorType
+ 
+ class QTimer;
++class QListWidget;
+ namespace Solid
+ {
+ class StorageAccess;
+@@ -54,6 +55,7 @@ Q_SIGNALS:
+     void openInSplitViewRequested(const QUrl &url);
+ 
+ protected:
++    void resizeEvent(QResizeEvent *event) override;
+     void dragMoveEvent(QDragMoveEvent *event) override;
+ 
+ private Q_SLOTS:
+@@ -67,6 +69,7 @@ private Q_SLOTS:
+     void slotRowsAboutToBeRemoved(const QModelIndex &parent, int first, int last);
+ 
+ private:
++    QListWidget *m_homeLinks = nullptr;
+     void connectDeviceSignals(const QModelIndex &idx);
+ 
+     QList<QAction *> m_customContextMenuActions;

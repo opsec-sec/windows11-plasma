@@ -100,6 +100,7 @@
   <Separator/>
   <Action name="sort"/>
   <Action name="view_settings"/>
+  <Action name="toggle_filter"/>
   <Action name="hamburger_menu"/>
  </ToolBar>
  <State name="new_file">
@@ -142,10 +143,10 @@
   <Action name="movetotrash" priority="0"/>
   <Action name="icons" priority="0"/>
   <Action name="stop" priority="0"/>
-  <Action name="toggle_filter" priority="0"/>
+  <Action name="toggle_filter" priority="128" iconText="Filter"/>
   <Action name="toggle_search" priority="0"/>
   <Action name="view_mode" priority="0"/>
-  <Action name="view_settings" priority="0"/>
+  <Action name="view_settings" priority="128" iconText="View"/>
   <Action name="view_zoom_in" priority="0"/>
   <Action name="view_zoom_out" priority="0"/>
   <Action name="view_zoom_reset" priority="0"/>

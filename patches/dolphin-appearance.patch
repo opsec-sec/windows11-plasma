@@ -1,0 +1,164 @@
+diff --git a/src/dolphinmainwindow.cpp b/src/dolphinmainwindow.cpp
+index 08a4d59..feec1ce 100644
+--- a/src/dolphinmainwindow.cpp
++++ b/src/dolphinmainwindow.cpp
+@@ -212,6 +212,27 @@ DolphinMainWindow::DolphinMainWindow()
+     const bool usePhoneUi{KRuntimePlatform::runtimePlatform().contains(QLatin1String("phone"))};
+     setupGUI(Save | Create | ToolBar, usePhoneUi ? QStringLiteral("dolphinuiforphones.rc") : QString() /* load the default dolphinui.rc file */);
+     if (!usePhoneUi) {
++        const auto iconDirectory = QCoreApplication::applicationDirPath() + QStringLiteral("/../fluent/");
++        const auto fluentIcon = [&iconDirectory](const QString &name, const QIcon &fallback = {}) {
++            const auto path = iconDirectory + name + QStringLiteral(".svg");
++            return QFileInfo::exists(path) ? QIcon(path) : fallback;
++        };
++        const std::pair<const char *, const char *> icons[] = {
++            {"go_back", "arrow_left"}, {"go_forward", "arrow_right"}, {"go_up", "arrow_up"},
++            {"view_redisplay", "arrow_clockwise"}, {"new_menu", "add"}, {"edit_cut", "cut"},
++            {"edit_copy", "copy"}, {"edit_paste", "clipboard_paste"}, {"renamefile", "rename"},
++            {"movetotrash", "delete"}, {"sort", "arrow_sort"}, {"view_settings", "grid"},
++            {"hamburger_menu", "more_horizontal"},
++        };
++        for (const auto &[name, icon] : icons) {
++            if (auto *action = actionCollection()->action(QLatin1String(name))) {
++                action->setIcon(fluentIcon(QLatin1String(icon), action->icon()));
++            }
++        }
++        toolBar()->setIconSize(QSize(20, 20));
++        if (auto *commands = findChild<QToolBar *>(QStringLiteral("windowsExplorerCommands"))) {
++            commands->setIconSize(QSize(20, 20));
++        }
+         auto *header = new QToolBar(this);
+         header->setObjectName(QStringLiteral("explorerTabs"));
+         header->setWindowTitle(i18n("Tabs"));
+@@ -220,12 +241,15 @@ DolphinMainWindow::DolphinMainWindow()
+         header->addWidget(m_tabWidget->createHeaderTabs(header));
+         auto *plus = new QToolButton(header);
+         plus->setDefaultAction(actionCollection()->action(QStringLiteral("new_tab")));
+-        plus->setIcon(QIcon::fromTheme(QStringLiteral("list-add")));
++        plus->setIcon(fluentIcon(QStringLiteral("add"), QIcon::fromTheme(QStringLiteral("list-add"))));
++        plus->setIconSize(QSize(16, 16));
+         plus->setAutoRaise(true);
+         header->addWidget(plus);
+         insertToolBar(toolBar(), header);
+         insertToolBarBreak(toolBar());
+         auto *search = new QLineEdit(toolBar());
++        search->setObjectName(QStringLiteral("explorerSearch"));
++        search->addAction(fluentIcon(QStringLiteral("search"), QIcon::fromTheme(QStringLiteral("edit-find"))), QLineEdit::LeadingPosition);
+         m_explorerSearch = search;
+         search->setClearButtonEnabled(true);
+         search->setFixedWidth(qBound(110, width() / 4, 380));
+diff --git a/src/dolphintabwidget.cpp b/src/dolphintabwidget.cpp
+index ae74294..31596b8 100644
+--- a/src/dolphintabwidget.cpp
++++ b/src/dolphintabwidget.cpp
+@@ -63,12 +63,12 @@ DolphinTabPage *DolphinTabWidget::currentTabPage() const
+ QTabBar *DolphinTabWidget::createHeaderTabs(QWidget *parent)
+ {
+     auto *header = new DolphinTabBar(parent);
++    KAcceleratorManager::setNoAccel(header);
+     header->setDocumentMode(true);
+     header->setExpanding(false);
+     header->setTabsClosable(true);
+     header->setMovable(true);
+     header->setElideMode(Qt::ElideRight);
+-    header->setStyleSheet(QStringLiteral("QTabBar::tab { width: 152px; padding: 6px 10px; }"));
+     tabBar()->setMaximumHeight(0);
+     auto synchronize = [this, header]() {
+         QSignalBlocker guard(header);
+diff --git a/src/dolphinviewcontainer.cpp b/src/dolphinviewcontainer.cpp
+index 8f3ec48..9b9885d 100644
+--- a/src/dolphinviewcontainer.cpp
++++ b/src/dolphinviewcontainer.cpp
+@@ -187,17 +187,17 @@ DolphinViewContainer::DolphinViewContainer(const QUrl &url, QWidget *parent)
+         const bool home = location.matches(homeUrl, QUrl::StripTrailingSlash);
+         m_view->setVisible(!home);
+         homePage->setVisible(home);
++        m_statusBar->setVisible(!home && GeneralSettings::showStatusBar() != GeneralSettings::EnumShowStatusBar::Disabled, WithoutAnimation);
+         if (home) {
+             homePage->refresh();
+         }
+     };
+     connect(m_view, &DolphinView::urlChanged, this, showLocation);
+-    showLocation(url);
+     m_topLayout->addWidget(m_filterBar, positionFor.filterBar, 0);
+     if (GeneralSettings::showStatusBar() == GeneralSettings::EnumShowStatusBar::FullWidth) {
+         m_topLayout->addWidget(m_statusBar, positionFor.statusBar, 0);
+     }
+-    connect(m_statusBar, &DolphinStatusBar::modeUpdated, this, [this]() {
++    connect(m_statusBar, &DolphinStatusBar::modeUpdated, this, [this, homePage]() {
+         const bool statusBarInLayout = m_topLayout->itemAtPosition(positionFor.statusBar, 0);
+         if (GeneralSettings::showStatusBar() == GeneralSettings::EnumShowStatusBar::FullWidth) {
+             if (!statusBarInLayout) {
+@@ -209,9 +209,12 @@ DolphinViewContainer::DolphinViewContainer(const QUrl &url, QWidget *parent)
+                 m_topLayout->removeWidget(m_statusBar);
+             }
+         }
++        if (!homePage->isHidden()) {
++            m_statusBar->setVisible(false, WithoutAnimation);
++        }
+         updateStatusBarGeometry();
+     });
+-    m_statusBar->setHidden(false);
++    showLocation(url);
+ 
+     setSearchBarVisible(isSearchUrl(url));
+     updateViewPropertiesContext(url);
+diff --git a/src/explorerhome.h b/src/explorerhome.h
+index 18b5849..75051b4 100644
+--- a/src/explorerhome.h
++++ b/src/explorerhome.h
+@@ -29,6 +29,7 @@ public:
+         setWidgetResizable(true);
+         setFrameShape(QFrame::NoFrame);
+         auto *body = new QWidget(this);
++        body->setObjectName(QStringLiteral("explorerHomeBody"));
+         setWidget(body);
+         auto *layout = new QVBoxLayout(body);
+         layout->setContentsMargins(24, 18, 24, 12);
+@@ -51,6 +52,7 @@ public:
+                 continue;
+             }
+             auto *button = new QToolButton(body);
++            button->setObjectName(QStringLiteral("explorerQuickAccess"));
+             button->setAutoRaise(true);
+             button->setText(QStandardPaths::displayName(location));
+             button->setIcon(QIcon::fromTheme(icon));
+@@ -112,6 +114,7 @@ private:
+     QTreeWidget *makeList(QWidget *body, QVBoxLayout *layout)
+     {
+         auto *list = new QTreeWidget(body);
++        list->setObjectName(QStringLiteral("explorerHomeList"));
+         list->setColumnCount(3);
+         list->setHeaderHidden(true);
+         list->setRootIsDecorated(false);
+diff --git a/src/statusbar/dolphinstatusbar.cpp b/src/statusbar/dolphinstatusbar.cpp
+index 4b2bb6f..599cc40 100644
+--- a/src/statusbar/dolphinstatusbar.cpp
++++ b/src/statusbar/dolphinstatusbar.cpp
+@@ -122,7 +122,7 @@ DolphinStatusBar::DolphinStatusBar(QWidget *parent)
+     // Initialize top layout and size policies
+     const int fontHeight = QFontMetrics(m_label->font()).height();
+     const int zoomSliderHeight = m_zoomSlider->minimumSizeHint().height();
+-    const int buttonHeight = m_stopButton->height();
++    const int buttonHeight = m_stopButton->sizeHint().height();
+     const int contentHeight = qMax(qMax(fontHeight, zoomSliderHeight), buttonHeight);
+ 
+     QFontMetrics fontMetrics(m_label->font());
+@@ -321,7 +321,7 @@ void DolphinStatusBar::updateMode()
+         break;
+     case GeneralSettings::EnumShowStatusBar::FullWidth:
+         setEnabled(true);
+-        m_spaceInfo->setShown(true);
++        m_spaceInfo->setShown(false);
+         setVisible(true, WithAnimation);
+         break;
+     case GeneralSettings::EnumShowStatusBar::Disabled:
+@@ -431,7 +431,7 @@ void DolphinStatusBar::updateContentsMargins()
+ {
+     if (GeneralSettings::showStatusBar() == GeneralSettings::EnumShowStatusBar::FullWidth) {
+         // We reduce the outside margin for the flat button so it visually has the same margin as the status bar text label on the other end of the bar.
+-        m_topLayout->setContentsMargins(6, 0, 2, 0);
++        m_topLayout->setContentsMargins(8, 2, 8, 2);
+     } else {
+         // Add extra margins to toplayout to avoid clipping too early.
+         m_topLayout->setContentsMargins(clippingAmount() * 2, 0, clippingAmount(), 0);
