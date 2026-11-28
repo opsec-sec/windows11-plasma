@@ -2,6 +2,8 @@
 
 Тёмное оформление, панель задач, меню «Пуск», системный трей, переключатель окон и изменённый Dolphin. В Dolphin вкладки находятся над навигацией, справа есть поле поиска, а на главной — быстрый доступ, избранное и недавние локальные файлы.
 
+![Рабочий стол KDE Plasma с меню «Пуск» и Dolphin](assets/desktop-preview.png)
+
 ## Установка
 
 Целевая система: Arch Linux, KDE Plasma 6.8.x, Dolphin 26.08.3. Нужны зависимости сборки Dolphin и Plasma-апплетов (C++20, Qt 6, KDE Frameworks 6, libplasma, ECM, CMake, Ninja), Git, Python 3, curl и Kvantum.
