@@ -1,0 +1,336 @@
+diff --git a/plasma/applets/org.kde.windowsmodern.systemtray/contents/config/main.xml b/plasma/applets/org.kde.windowsmodern.systemtray/contents/config/main.xml
+index bd04add..48f6253 100644
+--- a/plasma/applets/org.kde.windowsmodern.systemtray/contents/config/main.xml
++++ b/plasma/applets/org.kde.windowsmodern.systemtray/contents/config/main.xml
+@@ -75,19 +75,19 @@
+       <default>true</default>
+     </entry>
+     <entry name="showDnd" type="Bool">
+-      <default>true</default>
++      <default>false</default>
+     </entry>
+     <entry name="showInhibitSleep" type="Bool">
+       <default>true</default>
+     </entry>
+     <entry name="showMicMute" type="Bool">
+-      <default>true</default>
++      <default>false</default>
+     </entry>
+     <entry name="showCastInvert" type="Bool">
+       <default>true</default>
+     </entry>
+     <entry name="showHotspot" type="Bool">
+-      <default>true</default>
++      <default>false</default>
+     </entry>
+     <entry name="showTouchpad" type="Bool">
+       <default>true</default>
+diff --git a/plasma/applets/org.kde.windowsmodern.systemtray/contents/ui/AbstractItem.qml b/plasma/applets/org.kde.windowsmodern.systemtray/contents/ui/AbstractItem.qml
+index 4c9f417..6912af5 100644
+--- a/plasma/applets/org.kde.windowsmodern.systemtray/contents/ui/AbstractItem.qml
++++ b/plasma/applets/org.kde.windowsmodern.systemtray/contents/ui/AbstractItem.qml
+@@ -184,7 +184,7 @@ PlasmaCore.ToolTipArea {
+ 
+             property alias container: abstractItem
+             property alias inVisibleLayout: abstractItem.inVisibleLayout
+-            readonly property int size: abstractItem.inVisibleLayout ? root.itemSize : 28
++            readonly property int size: abstractItem.inVisibleLayout ? root.itemSize : 18
+ 
+             Layout.alignment: Qt.AlignHCenter | Qt.AlignVCenter
+             implicitWidth: root.vertical && abstractItem.inVisibleLayout ? abstractItem.width : size
+@@ -192,7 +192,7 @@ PlasmaCore.ToolTipArea {
+         }
+ 
+         Item {
+-            Layout.preferredHeight: 4
++            Layout.preferredHeight: 0
+             visible: abstractItem.inHiddenLayout
+         }
+ 
+@@ -202,7 +202,7 @@ PlasmaCore.ToolTipArea {
+             Layout.fillWidth: true
+             maximumLineCount: abstractItem.maxTextLines
+ 
+-            visible: abstractItem.inHiddenLayout
++            visible: false
+ 
+             horizontalAlignment: Text.AlignHCenter
+             verticalAlignment: Text.AlignTop
+diff --git a/plasma/applets/org.kde.windowsmodern.systemtray/contents/ui/ExpandedRepresentation.qml b/plasma/applets/org.kde.windowsmodern.systemtray/contents/ui/ExpandedRepresentation.qml
+index 6f50092..f49d948 100644
+--- a/plasma/applets/org.kde.windowsmodern.systemtray/contents/ui/ExpandedRepresentation.qml
++++ b/plasma/applets/org.kde.windowsmodern.systemtray/contents/ui/ExpandedRepresentation.qml
+@@ -22,8 +22,9 @@ Item {
+     id: popup
+ 
+     // Width: pinned to 360px
+-    Layout.minimumWidth: 360
+-    Layout.maximumWidth: 360
++    readonly property int flyoutWidth: root.quickSettings || systemTrayState.activeApplet ? 360 : Math.min(5, Math.max(1, root.hiddenLayout.itemCount)) * 42 + 24
++    Layout.minimumWidth: flyoutWidth
++    Layout.maximumWidth: flyoutWidth
+ 
+     // Height: applet pages are gridUnit*24. The Quick Settings view (no
+     // active applet) fits its content exactly, like Windows 11, so a few
+@@ -235,7 +236,7 @@ Item {
+                 Layout.rightMargin: Math.round(14 * actionPanel.scale) - hiddenItemsView.layout.cellSpacing
+                 Layout.topMargin: Math.round(14 * actionPanel.scale)
+                 Layout.bottomMargin: Math.round(10 * actionPanel.scale)
+-                visible: root.hiddenLayout.itemCount > 0
++                visible: !root.quickSettings && root.hiddenLayout.itemCount > 0
+                 KeyNavigation.up: pinButton
+                 onVisibleChanged: {
+                     if (visible) {
+@@ -247,6 +248,7 @@ Item {
+ 
+             ActionPanel {
+                 id: actionPanel
++                visible: root.quickSettings
+                 Layout.fillWidth: true
+                 onRequestPage: name => popup.activateFlyout(name)
+             }
+diff --git a/plasma/applets/org.kde.windowsmodern.systemtray/contents/ui/ExpanderArrow.qml b/plasma/applets/org.kde.windowsmodern.systemtray/contents/ui/ExpanderArrow.qml
+index 5e67066..55e1475 100644
+--- a/plasma/applets/org.kde.windowsmodern.systemtray/contents/ui/ExpanderArrow.qml
++++ b/plasma/applets/org.kde.windowsmodern.systemtray/contents/ui/ExpanderArrow.qml
+@@ -24,7 +24,7 @@ PlasmaCore.ToolTipArea {
+     Accessible.name: subText
+     Accessible.description: i18n("Show all the items in the system tray in a popup")
+     Accessible.role: Accessible.Button
+-    Accessible.onPressAction: systemTrayState.expanded = !systemTrayState.expanded
++    Accessible.onPressAction: root.toggleTrayPage(false, systemTrayState.expanded)
+ 
+     Keys.onPressed: event => {
+         switch (event.key) {
+@@ -32,7 +32,7 @@ PlasmaCore.ToolTipArea {
+         case Qt.Key_Enter:
+         case Qt.Key_Return:
+         case Qt.Key_Select:
+-            systemTrayState.expanded = !systemTrayState.expanded;
++            root.toggleTrayPage(false, systemTrayState.expanded);
+         }
+     }
+ 
+@@ -47,7 +47,7 @@ PlasmaCore.ToolTipArea {
+             }
+         }
+         onTapped: (eventPoint, button) => {
+-            systemTrayState.expanded = !tooltip.wasExpanded;
++            root.toggleTrayPage(false, tooltip.wasExpanded);
+             expandedRepresentation.hiddenLayout.currentIndex = -1;
+         }
+     }
+diff --git a/plasma/applets/org.kde.windowsmodern.systemtray/contents/ui/HiddenItemsView.qml b/plasma/applets/org.kde.windowsmodern.systemtray/contents/ui/HiddenItemsView.qml
+index 38dd2b8..2af4a74 100644
+--- a/plasma/applets/org.kde.windowsmodern.systemtray/contents/ui/HiddenItemsView.qml
++++ b/plasma/applets/org.kde.windowsmodern.systemtray/contents/ui/HiddenItemsView.qml
+@@ -39,7 +39,7 @@ PlasmaComponents3.ScrollView {
+     GridView {
+         id: hiddenTasks
+ 
+-        readonly property int columns: 3
++        readonly property int columns: Math.max(1, Math.min(5, count))
+ 
+         // Same gap as the Quick Settings toggles below (ActionPanel.qml).
+         readonly property int cellSpacing: Math.round(6 * Plasmoid.configuration.scale / 100)
+@@ -50,7 +50,7 @@ PlasmaComponents3.ScrollView {
+         // right edge short of the toggles below (pixelAligned rounds anyway).
+         cellWidth: (hiddenTasksView.width
+                     - (hiddenTasksView.scrolls ? hiddenTasksView.QQC2.ScrollBar.vertical.width : 0)) / columns
+-        cellHeight: Math.round(cellWidth / 1.4)
++        cellHeight: 42
+ 
+         currentIndex: -1
+         highlight: PlasmaExtras.Highlight {}
+diff --git a/plasma/applets/org.kde.windowsmodern.systemtray/contents/ui/PlasmoidItem.qml b/plasma/applets/org.kde.windowsmodern.systemtray/contents/ui/PlasmoidItem.qml
+index 03ccef8..a0553c4 100644
+--- a/plasma/applets/org.kde.windowsmodern.systemtray/contents/ui/PlasmoidItem.qml
++++ b/plasma/applets/org.kde.windowsmodern.systemtray/contents/ui/PlasmoidItem.qml
+@@ -31,7 +31,19 @@ AbstractItem {
+     // action of a plasmoid is supposed to be, even if it's just expanding the
+     // Plasmoid. Not all plasmoids are supposed to expand and not all plasmoids
+     // do anything with onActivated.
++    readonly property bool opensQuickSettings: inVisibleLayout && ["org.kde.plasma.volume", "org.kde.plasma.networkmanagement", "org.kde.plasma.battery"].includes(itemId)
++    MouseArea {
++        anchors.fill: parent
++        z: 2
++        visible: plasmoidContainer.opensQuickSettings
++        acceptedButtons: Qt.LeftButton
++        property bool wasOpen: false
++        onPressed: wasOpen = systemTrayState.expanded
++        onClicked: root.toggleTrayPage(true, wasOpen)
++        onWheel: wheel => wheel.accepted = false
++    }
+     onActivated: pos => {
++        if (opensQuickSettings) { root.toggleTrayPage(true, systemTrayState.expanded); return }
+         if (applet) {
+             applet.Plasmoid.activated()
+         }
+diff --git a/plasma/applets/org.kde.windowsmodern.systemtray/contents/ui/components/NotificationsPage.qml b/plasma/applets/org.kde.windowsmodern.systemtray/contents/ui/components/NotificationsPage.qml
+index 40f9432..7be8019 100644
+--- a/plasma/applets/org.kde.windowsmodern.systemtray/contents/ui/components/NotificationsPage.qml
++++ b/plasma/applets/org.kde.windowsmodern.systemtray/contents/ui/components/NotificationsPage.qml
+@@ -23,13 +23,16 @@ Lib.Page {
+         onClicked: KCMLauncher.openSystemSettings("kcm_notifications")
+     }
+ 
+-    NotificationManager.WatchedNotificationsModel {
++    NotificationManager.Notifications {
++        showExpired: true
++        groupMode: NotificationManager.Notifications.GroupDisabled
++        sortOrder: Qt.DescendingOrder
+         id: notifModel
+     }
+ 
+     ColumnLayout {
+         Layout.fillWidth: true
+-        spacing: 0
++        spacing: 4
+ 
+         Repeater {
+             model: notifModel
+@@ -37,16 +40,16 @@ Lib.Page {
+ 
+             delegate: Item {
+                 width: page.width
+-                height: rowLayout.implicitHeight + 8
++                height: rowLayout.implicitHeight + 20
+ 
+                 Rectangle {
+                     anchors.fill: parent
+                     anchors.leftMargin: 8
+                     anchors.rightMargin: 8
+-                    radius: 4
++                    radius: 8
+                     color: ma.containsMouse
+                         ? Qt.rgba(Kirigami.Theme.textColor.r, Kirigami.Theme.textColor.g, Kirigami.Theme.textColor.b, 0.08)
+-                        : "transparent"
++                        : Qt.rgba(1, 1, 1, 0.045)
+ 
+                     MouseArea {
+                         id: ma
+@@ -66,9 +69,9 @@ Lib.Page {
+                             Layout.preferredWidth: 20
+                             Layout.preferredHeight: 20
+                             Layout.alignment: Qt.AlignTop
+-                            source: model.ApplicationIconName || "preferences-desktop-notification"
++                            source: model.applicationIconName || "preferences-desktop-notification"
+                             color: Kirigami.Theme.textColor
+-                            isMask: true
++                            isMask: false
+                         }
+ 
+                         ColumnLayout {
+@@ -77,20 +80,20 @@ Lib.Page {
+ 
+                             PlasmaComponents3.Label {
+                                 Layout.fillWidth: true
+-                                text: model.Summary || model.ApplicationName || qsTr("Notification")
++                                text: model.summary || model.applicationName || qsTr("Notification")
+                                 color: Kirigami.Theme.textColor
+-                                font.pixelSize: 11
++                                font.pixelSize: 14
+                                 font.bold: true
+                                 elide: Text.ElideRight
+                             }
+ 
+                             PlasmaComponents3.Label {
+                                 Layout.fillWidth: true
+-                                text: model.Body
++                                text: model.body
+                                 color: Kirigami.Theme.textColor
+                                 opacity: 0.7
+-                                font.pixelSize: 10
+-                                visible: model.Body && model.Body.length > 0
++                                font.pixelSize: 13
++                                visible: model.body && model.body.length > 0
+                                 elide: Text.ElideRight
+                                 maximumLineCount: 2
+                                 wrapMode: Text.Wrap
+@@ -98,7 +101,7 @@ Lib.Page {
+ 
+                             PlasmaComponents3.Label {
+                                 text: {
+-                                    var ts = model.Created
++                                    var ts = model.created
+                                     if (!ts) return ""
+                                     var diff = (Date.now() - ts.getTime()) / 1000
+                                     if (diff < 60) return qsTr("Just now")
+@@ -108,8 +111,8 @@ Lib.Page {
+                                 }
+                                 color: Kirigami.Theme.textColor
+                                 opacity: 0.4
+-                                font.pixelSize: 9
+-                                visible: model.Created
++                                font.pixelSize: 11
++                                visible: model.created
+                             }
+                         }
+                     }
+@@ -124,7 +127,7 @@ Lib.Page {
+             color: Kirigami.Theme.textColor
+             opacity: 0.5
+             font.pixelSize: 11
+-            visible: notifModel.rowCount === 0
++            visible: notifModel.count === 0
+             horizontalAlignment: Text.AlignHCenter
+         }
+     }
+diff --git a/plasma/applets/org.kde.windowsmodern.systemtray/contents/ui/main.qml b/plasma/applets/org.kde.windowsmodern.systemtray/contents/ui/main.qml
+index f0e1c97..f2d52df 100644
+--- a/plasma/applets/org.kde.windowsmodern.systemtray/contents/ui/main.qml
++++ b/plasma/applets/org.kde.windowsmodern.systemtray/contents/ui/main.qml
+@@ -29,6 +29,13 @@ ContainmentItem {
+     LayoutMirroring.enabled: !vertical && ((Application.layoutDirection === Qt.RightToLeft) !== reverseLayout)
+     LayoutMirroring.childrenInherit: true
+ 
++    property bool quickSettings: false
++    function toggleTrayPage(quick, wasOpen) {
++        const close = wasOpen && quickSettings === quick && !systemTrayState.activeApplet
++        systemTrayState.setActiveApplet(null)
++        quickSettings = quick
++        systemTrayState.expanded = !close
++    }
+     readonly property alias systemTrayState: systemTrayState
+     readonly property alias itemSize: tasksGrid.itemSize
+     readonly property alias visibleLayout: tasksGrid
+@@ -49,7 +56,7 @@ ContainmentItem {
+     Connections {
+         target: Plasmoid
+         function onActivated() {
+-            systemTrayState.expanded = !systemTrayState.expanded;
++            root.toggleTrayPage(true, systemTrayState.expanded);
+         }
+     }
+ 
+@@ -183,7 +190,7 @@ ContainmentItem {
+                 // clock — a deliberate choice over Windows 11's left position
+                 // (see PRODUCT.md, "Settled").
+                 Layout.row: root.vertical && root.reverseLayout ? 1 : 0
+-                Layout.column: 0
++                Layout.column: root.vertical ? 0 : 1
+ 
+                 Layout.alignment: Qt.AlignCenter
+ 
+@@ -262,7 +269,7 @@ ContainmentItem {
+                 id: expander
+ 
+                 Layout.row: root.vertical && !root.reverseLayout ? 1 : 0
+-                Layout.column: root.vertical ? 0 : 1
++                Layout.column: 0
+ 
+                 Layout.fillWidth: vertical
+                 Layout.fillHeight: !vertical
+diff --git a/plasma/applets/org.kde.windowsmodern.taskview/contents/ui/main.qml b/plasma/applets/org.kde.windowsmodern.taskview/contents/ui/main.qml
+index 7f0eb2e..a17abad 100644
+--- a/plasma/applets/org.kde.windowsmodern.taskview/contents/ui/main.qml
++++ b/plasma/applets/org.kde.windowsmodern.taskview/contents/ui/main.qml
+@@ -33,7 +33,7 @@ PlasmoidItem {
+             path: "/component/kwin",
+             iface: "org.kde.kglobalaccel.Component",
+             member: "invokeShortcut",
+-            arguments: ["Overview", "default"],
++            arguments: ["Windows11TaskView", "default"],
+             signature: "(ss)",
+         });
+     }

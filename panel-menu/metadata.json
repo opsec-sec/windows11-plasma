@@ -1,0 +1,7 @@
+{
+    "KPlugin": {
+        "Id": "windows11.panelmenu",
+        "Name": "Windows 11 Taskbar Menu",
+        "Icon": "preferences-desktop"
+    }
+}

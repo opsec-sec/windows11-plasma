@@ -59,6 +59,11 @@ for patch_name in "${dolphin_patches[@]:i+1}"; do
     apply_patch "$dolphin" "$repo/patches/$patch_name.patch"
 done
 apply_patch "$menu" "$repo/patches/menu11.patch"
+apply_patch "$theme" "$repo/patches/tray-flyouts.patch"
+cmake -S "$repo/panel-menu" -B "$cache/build-panel-menu" -G Ninja
+cmake --build "$cache/build-panel-menu"
+install -Dm755 "$cache/build-panel-menu/windows11.panelmenu.so" "$root/qt-plugins/plasma/containmentactions/windows11.panelmenu.so.new"
+mv -f "$root/qt-plugins/plasma/containmentactions/windows11.panelmenu.so.new" "$root/qt-plugins/plasma/containmentactions/windows11.panelmenu.so"
 for component in dolphin tray; do
     src="$dolphin"
     target=dolphin

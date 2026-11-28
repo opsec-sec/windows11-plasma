@@ -50,6 +50,11 @@ for entry in 'Version=4' 'ViewMode=1' 'SortRole=text' 'SortOrder=0' 'SortFolders
 done
 kwriteconfig6 --notify --file plasmanotifyrc --group Notifications --key PopupPosition BottomRight
 kwriteconfig6 --notify --file plasmanotifyrc --group Notifications --key ShowPopupTimeout false
+kwriteconfig6 --notify --file plasmanotifyrc --group Notifications --key LowPriorityPopups false
+kwriteconfig6 --notify --file plasmanotifyrc --group Notifications --key LowPriorityHistory true
+install -Dm644 "$repo/task-view/metadata.json" "$data/kwin/effects/windows11taskview/metadata.json"
+install -Dm644 "$repo/task-view/contents/ui/main.qml" "$data/kwin/effects/windows11taskview/contents/ui/main.qml"
+kwriteconfig6 --file kwinrc --group Plugins --key windows11taskviewEnabled true
 kwriteconfig6 --notify --file kdeglobals --group Colors:Selection --key BackgroundNormal '0,120,215'
 kwriteconfig6 --notify --file kdeglobals --group KDE --key AnimationDurationFactor 1.0
 for effect in squash scale maximize slidingnotifications slidingpopups fadingpopups overview; do
@@ -79,7 +84,8 @@ for action in ['launcher', 'overview', 'windowSwitcher', 'windowSwitcherReverse'
         accel.set_keys(aid, [key for key in old if key not in removed])
 for component, action, keys in [
     ('plasmashell','activate application launcher',[meta, 0x09000030]),
-    ('kwin','Overview',[module['parse']('Meta+Tab')]),
+    ('kwin','Overview',[k for k in accel.keys(['kwin','Overview','','']) if k != module['parse']('Meta+Tab')]),
+    ('kwin','Windows11TaskView',[module['parse']('Meta+Tab')]),
     ('kwin','Walk Through Windows',[module['parse']('Alt+Tab')]),
     ('kwin','Walk Through Windows (Reverse)',[module['parse']('Alt+Shift+Tab')])
 ]:

@@ -43,6 +43,15 @@ for index, part in enumerate(parts.copy()):
         parts[index] = part.replace("plugin=org.kde.plasma.systemtray", "plugin=org.kde.windowsmodern.systemtray")
         changed_tray = True
 content = "".join(parts)
+for plugin, shortcut in (("org.kde.windowsmodern.systemtray", "Meta+A"), ("org.kde.plasma.notifications", "Meta+N")):
+    for match in list(re.finditer(r"(?m)^(\[Containments\](?:\[\d+\]|\[Applets\])+)\n((?:[^\[\n][^\n]*\n)+)", content)):
+        if f"plugin={plugin}\n" not in match[2]:
+            continue
+        header = match[1] + "[Shortcuts]"
+        if header not in content:
+            content += f"\n{header}\nglobal={shortcut}\n"
+content = re.sub(r"(?m)(^\[ActionPlugins\]\[1\]\n(?:[^\[\n][^\n]*\n)*?^RightButton;NoModifier=)[^\n]+",
+                 r"\g<1>windows11.panelmenu", content)
 if not changed_tray and "plugin=org.kde.windowsmodern.systemtray" not in content:
     raise SystemExit("No panel system tray was found; existing layout left intact.")
 tmp = path.with_suffix(".windows-modern-new")
