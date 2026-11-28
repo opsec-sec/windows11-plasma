@@ -1,0 +1,12 @@
+diff --git a/src/dolphinmainwindow.cpp b/src/dolphinmainwindow.cpp
+--- a/src/dolphinmainwindow.cpp
++++ b/src/dolphinmainwindow.cpp
+@@ -265,7 +265,7 @@
+         }
+         toolBar()->setIconSize(QSize(20, 20));
+         if (auto *commands = findChild<QToolBar *>(QStringLiteral("windowsExplorerCommands"))) {
+-            commands->setIconSize(QSize(18, 18));
++            commands->setIconSize(QSize(20, 20));
+             const QStringList homeUnavailable{QStringLiteral("new_menu"), QStringLiteral("edit_cut"), QStringLiteral("edit_copy"),
+                                               QStringLiteral("edit_paste"), QStringLiteral("renamefile"), QStringLiteral("explorer_share"),
+                                               QStringLiteral("movetotrash"), QStringLiteral("sort")};
