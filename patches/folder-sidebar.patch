@@ -1,0 +1,78 @@
+--- a/src/panels/places/placespanel.cpp
++++ b/src/panels/places/placespanel.cpp
+@@ -12,6 +12,7 @@
+ #include "placespanel.h"
+ #include "explorerhomelocation.h"
+ #include <QListWidget>
++#include <QWidgetAction>
+ 
+ #include "dolphin_generalsettings.h"
+ #include "dolphin_placespanelsettings.h"
+@@ -108,7 +109,32 @@
+     };
+     connect(m_homeLinks, &QListWidget::itemClicked, this, activate);
+     connect(m_homeLinks, &QListWidget::itemActivated, this, activate);
+-    m_homeLinks->hide();
++    // Keep mounted devices and user bookmarks available without replacing the
++    // navigation rail when the file view changes directories.
++    m_homeLinks->setContextMenuPolicy(Qt::CustomContextMenu);
++    connect(m_homeLinks, &QWidget::customContextMenuRequested, this, [this](const QPoint &pos) {
++        QMenu menu(this);
++        if (auto *item = m_homeLinks->itemAt(pos)) {
++            const QUrl target = item->data(Qt::UserRole).toUrl();
++            if (target.isValid()) {
++                menu.addAction(i18n("Open in New Tab"), this, [this, target] { Q_EMIT tabRequested(target); });
++                menu.addAction(i18n("Open in New Window"), this, [this, target] { Q_EMIT newWindowRequested(target); });
++            }
++        }
++        auto *locations = menu.addMenu(i18n("All locations"));
++        auto *entry = new QWidgetAction(locations);
++        auto *places = new KFilePlacesView(locations);
++        places->setModel(model());
++        places->setMinimumSize(240, 320);
++        entry->setDefaultWidget(places);
++        locations->addAction(entry);
++        connect(places, &KFilePlacesView::placeActivated, this, [this, &menu](const QUrl &target) {
++            menu.close();
++            Q_EMIT placeActivated(target);
++        });
++        menu.exec(m_homeLinks->viewport()->mapToGlobal(pos));
++    });
++    setFocusProxy(m_homeLinks);
+ 
+     // Set the model here so that it's loaded in time for the sizeHint to properly apply (setting it upon showEvent is too late)
+     auto *placesModel = DolphinPlacesModelSingleton::instance().placesModel();
+@@ -130,15 +156,26 @@
+ void PlacesPanel::setUrl(const QUrl &url)
+ {
+     KFilePlacesView::setUrl(url);
+-    if (m_homeLinks) {
+-        const bool home = url.matches(explorerHomeLocation(), QUrl::StripTrailingSlash);
+-        m_homeLinks->setVisible(home);
+-        if (home) {
+-            m_homeLinks->setGeometry(rect());
+-            m_homeLinks->raise();
+-            m_homeLinks->setCurrentRow(0);
++    if (!m_homeLinks) return;
++    const int previous = m_homeLinks->currentRow();
++    int selected = -1;
++    int longest = -1;
++    for (int i = 0; i < m_homeLinks->count(); ++i) {
++        const QUrl target = m_homeLinks->item(i)->data(Qt::UserRole).toUrl();
++        if (!target.isValid()) continue;
++        // Map descendants to their nearest pinned directory. Gallery and
++        // Pictures share a URL: preserve the clicked entry on equal matches.
++        if (target.matches(url, QUrl::StripTrailingSlash) || target.isParentOf(url)) {
++            const int length = target.path().size();
++            if (length > longest || (length == longest && i == previous)) {
++                longest = length;
++                selected = i;
++            }
+         }
+     }
++    m_homeLinks->setCurrentRow(selected);
++    m_homeLinks->setGeometry(rect());
++    m_homeLinks->raise();
+ }
+ 
+ void PlacesPanel::resizeEvent(QResizeEvent *event)
