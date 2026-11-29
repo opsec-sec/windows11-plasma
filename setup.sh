@@ -60,6 +60,8 @@ for patch_name in "${dolphin_patches[@]:i+1}"; do
 done
 apply_patch "$menu" "$repo/patches/menu11.patch"
 apply_patch "$theme" "$repo/patches/tray-flyouts.patch"
+# Migrate cached copies of the previously patched Task View button.
+sed -i 's/arguments: \["Windows11TaskView", "default"\]/arguments: ["Overview", "default"]/' "$theme/plasma/applets/org.kde.windowsmodern.taskview/contents/ui/main.qml"
 cmake -S "$repo/panel-menu" -B "$cache/build-panel-menu" -G Ninja
 cmake --build "$cache/build-panel-menu"
 install -Dm755 "$cache/build-panel-menu/windows11.panelmenu.so" "$root/qt-plugins/plasma/containmentactions/windows11.panelmenu.so.new"

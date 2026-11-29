@@ -321,16 +321,3 @@ index f0e1c97..f2d52df 100644
  
                  Layout.fillWidth: vertical
                  Layout.fillHeight: !vertical
-diff --git a/plasma/applets/org.kde.windowsmodern.taskview/contents/ui/main.qml b/plasma/applets/org.kde.windowsmodern.taskview/contents/ui/main.qml
-index 7f0eb2e..a17abad 100644
---- a/plasma/applets/org.kde.windowsmodern.taskview/contents/ui/main.qml
-+++ b/plasma/applets/org.kde.windowsmodern.taskview/contents/ui/main.qml
-@@ -33,7 +33,7 @@ PlasmoidItem {
-             path: "/component/kwin",
-             iface: "org.kde.kglobalaccel.Component",
-             member: "invokeShortcut",
--            arguments: ["Overview", "default"],
-+            arguments: ["Windows11TaskView", "default"],
-             signature: "(ss)",
-         });
-     }
