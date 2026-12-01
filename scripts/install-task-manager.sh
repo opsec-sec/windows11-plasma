@@ -8,6 +8,15 @@ manager="$data/windows-modern/task-manager/taskmgr.py"
     exit 1
 }
 install -Dm755 "$repo/task-manager/taskmgr.py" "$manager"
+build=$(mktemp -d)
+trap 'rm -rf "$build"' EXIT
+protocol="$(pkg-config --variable=pkgdatadir wayland-protocols)/staging/ext-background-effect/ext-background-effect-v1.xml"
+wayland-scanner client-header "$protocol" "$build/background-effect.h"
+wayland-scanner private-code "$protocol" "$build/protocol.c"
+cc -shared -fPIC -O2 -I"$build" "$repo/task-manager/blur.c" "$build/protocol.c" \
+    $(pkg-config --cflags --libs gtk+-wayland-3.0 wayland-client) -o "$build/backdrop.so"
+install -m755 "$build/backdrop.so" "$(dirname "$manager")/backdrop.so.new"
+mv "$(dirname "$manager")/backdrop.so.new" "$(dirname "$manager")/backdrop.so"
 install -d "$(dirname "$manager")/icons"
 install -m644 "$repo"/task-manager/icons/*.svg "$repo/assets/fluent/LICENSE" "$(dirname "$manager")/icons/"
 mkdir -p "$data/applications"

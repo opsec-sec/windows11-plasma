@@ -1,6 +1,7 @@
 #!/usr/bin/python3
 """Windows-style task manager for Plasma. Metrics come from the Linux kernel."""
 import os
+import ctypes
 import shlex
 import shutil
 import subprocess
@@ -102,6 +103,20 @@ class Manager(Gtk.ApplicationWindow):
 
     def __init__(self, app):
         super().__init__(application=app, title=tr("Task Manager"))
+        visual = self.get_screen().get_rgba_visual()
+        library = Path(__file__).with_name("backdrop.so")
+        if visual and library.is_file():
+            self.set_visual(visual)
+            native = ctypes.CDLL(str(library))
+            native.enable_backdrop.argtypes = [ctypes.c_void_p]
+            native.enable_backdrop.restype = None
+            native.disable_backdrop.argtypes = [ctypes.c_void_p]
+            native.disable_backdrop.restype = None
+            pointer = ctypes.pythonapi.PyCapsule_GetPointer
+            pointer.argtypes = [ctypes.py_object,ctypes.c_char_p]
+            pointer.restype = ctypes.c_void_p
+            self.connect("map",lambda widget: native.enable_backdrop(pointer(widget.__gpointer__,None)))
+            self.connect("unmap",lambda widget: native.disable_backdrop(pointer(widget.__gpointer__,None)))
         self.set_default_size(755, 528)
         self.set_icon_name("utilities-system-monitor")
         self.resources = dict(type(self).resources)
@@ -681,6 +696,12 @@ def activate(app):
         #caption-subtract,#caption-square,#caption-dismiss {border:0;border-radius:0; min-width:44px;min-height:36px;padding:0;}
         #caption-dismiss:hover {background:#c42b1c;}
         treeview header button {background:#191919; color:#eee; border:0;border-right:1px solid #303030;border-bottom:1px solid #303030; border-radius:0;padding:5px 8px;}
+        window.blurred {background:rgba(23,23,25,.80);}
+        window.blurred headerbar {background:rgba(48,48,50,.25);}
+        window.blurred .pane {background:rgba(12,12,14,.18);}
+        window.blurred treeview.view, window.blurred stack, window.blurred scrolledwindow {background:transparent;}
+        window.blurred treeview.view:selected {background:#345269;}
+        window.blurred treeview header button {background:rgba(24,24,26,.16);}
         .title {font-size:13px; font-weight:normal;} .heading {font-size:16px;font-weight:600;}
         .large {font-size:27px;} .metric {font-size:20px;} .muted {color:#bdbdbd;font-size:12px;}
     """)
