@@ -13,27 +13,48 @@ import psutil
 
 gi.require_version("Gtk", "3.0")
 gi.require_version("Gdk", "3.0")
-from gi.repository import Gdk, Gio, GLib, Gtk, Pango
+from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk, Pango
+
+TEXT = {
+    "Task Manager":"Диспетчер задач", "Processes":"Процессы","Performance":"Производительность",
+    "App history":"Журнал приложений","Startup apps":"Автозагрузка приложений","Users":"Пользователи",
+    "Details":"Сведения","Services":"Службы","Settings":"Параметры","Run new task":"Запустить новую задачу",
+    "End task":"Завершить задачу","Efficiency mode":"Режим эффективности","Name":"Имя","Status":"Состояние",
+    "CPU":"ЦП","Memory":"Память","Disk":"Диск","Network":"Сеть","User":"Имя пользователя","Service":"Имя",
+    "Source":"Расположение","Description":"Описание","App (this session)":"Имя приложения","CPU time":"Время ЦП",
+    "Disk I/O":"Дисковый ввод-вывод","Utilization":"Использование","Speed":"Скорость","Logical processors":"Логических процессоров",
+    "Up time":"Время работы","Cores":"Ядра","In use":"Используется","Available":"Доступно","Installed":"Установлено",
+    "Throughput":"Пропускная способность","GPU":"Графический процессор",
+}
+
+
+def tr(text):
+    return TEXT.get(text,text)
 
 
 def label(text, style=None):
-    widget = Gtk.Label(label=text, xalign=0)
+    widget = Gtk.Label(label=tr(text), xalign=0)
     if style:
         widget.get_style_context().add_class(style)
     return widget
 
 
+def glyph(icon, size=18):
+    path = Path(__file__).with_name("icons") / (icon + ".svg")
+    return Gtk.Image.new_from_pixbuf(GdkPixbuf.Pixbuf.new_from_file_at_scale(str(path),size,size,True))
+
+
 def button(text, callback, icon=None):
-    widget = Gtk.Button(label=text)
+    widget = Gtk.Button(label=tr(text))
     if icon:
-        widget.set_image(Gtk.Image.new_from_icon_name(icon, Gtk.IconSize.BUTTON))
+        widget.set_image(glyph(icon))
         widget.set_always_show_image(True)
     widget.connect("clicked", callback)
     return widget
 
 
 def amount(value):
-    return f"{value / 1048576:,.1f} MB"
+    return f"{value / 1048576:.1f}".replace(".",",")+" МБ"
 
 
 class Graph(Gtk.DrawingArea):
@@ -44,15 +65,17 @@ class Graph(Gtk.DrawingArea):
 
     def draw_history(self, widget, ctx):
         w, h = self.get_allocated_width(), self.get_allocated_height()
-        ctx.set_source_rgb(.16, .16, .16)
+        ctx.set_source_rgb(.105, .105, .105)
         ctx.paint()
         ctx.set_line_width(1)
-        ctx.set_source_rgb(.24, .24, .24)
-        for i in range(11):
-            ctx.move_to(w*i/10, 0)
-            ctx.line_to(w*i/10, h)
-            ctx.move_to(0, h*i/10)
-            ctx.line_to(w, h*i/10)
+        ctx.set_source_rgb(.15, .15, .15)
+        if w > 100:
+            for i in range(21):
+                ctx.move_to(w*i/20, 0)
+                ctx.line_to(w*i/20, h)
+            for i in range(11):
+                ctx.move_to(0, h*i/10)
+                ctx.line_to(w, h*i/10)
         ctx.stroke()
         scale = 100 if self.percent else max(1, max(self.values, default=1))
         points = [(w*(60-len(self.values)+i)/59, h*(1-min(1, v/scale))) for i,v in enumerate(self.values)]
@@ -72,15 +95,14 @@ class Graph(Gtk.DrawingArea):
 
 
 class Manager(Gtk.ApplicationWindow):
-    pages = [("Processes", "view-grid-symbolic"), ("Performance", "speedometer-symbolic"),
-             ("App history", "document-open-recent-symbolic"),
-             ("Startup apps", "system-run-symbolic"), ("Users", "system-users-symbolic"),
-             ("Details", "view-list-symbolic"), ("Services", "preferences-system-symbolic")]
+    pages = [("Processes", "apps"), ("Performance", "pulse"),
+             ("App history", "history"), ("Startup apps", "top_speed"),
+             ("Users", "people"), ("Details", "text_bullet_list"), ("Services", "puzzle_piece")]
     resources = {"CPU": (.20,.76,.85), "Memory": (.50,.61,.96), "Disk": (.55,.80,.42), "Network": (.89,.48,.71)}
 
     def __init__(self, app):
-        super().__init__(application=app, title="Task Manager")
-        self.set_default_size(980, 660)
+        super().__init__(application=app, title=tr("Task Manager"))
+        self.set_default_size(755, 528)
         self.set_icon_name("utilities-system-monitor")
         self.resources = dict(type(self).resources)
         self.gpu_job = None
@@ -93,8 +115,9 @@ class Manager(Gtk.ApplicationWindow):
         self.resource = "CPU"
         self.last = time.monotonic()
         self.net = self.network_total()
-        self.disks = self.disk_total()
-        self.sorting = ("Name", False)
+        self.disks,self.disk_busy = self.disk_total()
+        self.disk_percent = 0
+        self.sorting = ("Memory", True)
         self.expanded = False
         self.apps = {}
         for entry in Gio.AppInfo.get_all():
@@ -102,62 +125,94 @@ class Manager(Gtk.ApplicationWindow):
             name = Path(exe).name.lower() if exe else ""
             if name and entry.should_show() and name not in {"env","sh","bash","flatpak","steam","wine","java","python","python3"}:
                 self.apps.setdefault(name, entry)
+                self.apps.setdefault(entry.get_display_name().casefold(),entry)
+                self.apps.setdefault((entry.get_id() or "").removesuffix(".desktop").split(".")[-1].casefold(),entry)
 
         outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         self.add(outer)
-        header = Gtk.HeaderBar(show_close_button=True)
-        header.pack_start(button("", self.toggle_nav, "open-menu-symbolic"))
-        header.pack_start(Gtk.Image.new_from_icon_name("utilities-system-monitor", Gtk.IconSize.MENU))
+        header = Gtk.HeaderBar(show_close_button=False,spacing=8)
+        title_icon = Gtk.Image.new_from_icon_name("utilities-system-monitor", Gtk.IconSize.MENU)
+        title_icon.set_pixel_size(16)
+        header.pack_start(title_icon)
         header.pack_start(label("Task Manager", "title"))
+        self.search = Gtk.SearchEntry(placeholder_text="Введите имя, пользователя или PID…")
+        self.search.set_size_request(260,32)
+        self.search.set_valign(Gtk.Align.CENTER)
+        header.set_custom_title(self.search)
+        self.search.connect("search-changed",lambda _: self.refresh_list() if self.page in ("Processes","Details") else None)
+        controls = Gtk.Box()
+        for icon, tip, action in (("subtract","Minimize",self.iconify),("square","Maximize",self.toggle_maximize),("dismiss","Close",self.close)):
+            control = button("",lambda _, f=action:f(),icon)
+            control.set_name("caption-"+icon)
+            control.set_tooltip_text(tip)
+            controls.pack_start(control,False,False,0)
+        header.pack_end(controls)
         self.set_titlebar(header)
         body = Gtk.Box()
         outer.pack_start(body, True, True, 0)
-        self.nav = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4, margin=5)
+        self.nav = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4, margin=3)
+        self.nav.set_size_request(40,-1)
+        self.nav.set_name("navigation")
+        self.nav_labels = {}
+        self.nav.pack_start(self.nav_button("",self.toggle_nav,"navigation"),False,False,0)
         body.pack_start(self.nav, False, False, 0)
         self.nav_buttons = {}
         for name, icon in self.pages:
-            b = button("", lambda _, n=name: self.go(n), icon)
-            b.set_tooltip_text(name)
-            b.get_accessible().set_name(name)
+            b = self.nav_button(name, lambda _, n=name: self.go(n), icon)
+            b.set_tooltip_text(tr(name))
+            b.get_accessible().set_name(tr(name))
             self.nav.pack_start(b, False, False, 0)
             self.nav_buttons[name] = b
-        options = button("", self.settings, "emblem-system-symbolic")
-        options.set_tooltip_text("Update speed")
+        options = self.nav_button("Settings", self.settings, "settings")
+        self.options = options
+        options.set_tooltip_text("Параметры")
         self.nav.pack_end(options,False,False,0)
         pane = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         pane.get_style_context().add_class("pane")
         body.pack_start(pane, True, True, 0)
-        bar = Gtk.Box(spacing=5, margin=10)
+        bar = Gtk.Box(spacing=4)
+        bar.set_name("commandbar")
+        bar.set_size_request(-1,49)
         pane.pack_start(bar, False, False, 0)
         self.heading = label("", "heading")
-        bar.pack_start(self.heading, True, True, 6)
-        self.launch = button("Run new task", self.run_task, "list-add-symbolic")
-        self.end = button("End task", self.end_task, "process-stop-symbolic")
-        self.eff = button("Efficiency mode", self.efficiency, "power-profile-power-saver-symbolic")
-        for b in (self.launch,self.end,self.eff):
+        bar.pack_start(self.heading, True, True, 16)
+        self.launch = button("Run new task", self.run_task, "window_new")
+        self.end = button("End task", self.end_task, "prohibited")
+        self.eff = button("Efficiency mode", self.efficiency, "leaf_two")
+        more = button("",self.settings,"more_horizontal")
+        more.set_tooltip_text("Update speed")
+        for b in (self.launch,self.end,self.eff,more):
+            b.set_valign(Gtk.Align.CENTER)
             bar.pack_start(b, False, False, 0)
         self.stack = Gtk.Stack()
         pane.pack_start(self.stack, True, True, 0)
         self.scroller = Gtk.ScrolledWindow()
         self.stack.add_named(self.scroller, "list")
         self.tree = Gtk.TreeView(enable_search=True)
+        self.tree.connect("button-press-event",self.row_menu)
         self.scroller.add(self.tree)
         self.tree.get_selection().connect("changed", self.update_actions)
         self.perf = Gtk.Box(spacing=16, margin=14)
         self.stack.add_named(self.perf, "graphs")
         self.minis = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+        self.minis.set_size_request(192,-1)
         self.perf.pack_start(self.minis, False, False, 0)
         self.graphs = []
         self.values = {}
+        self.tiles = {}
         for name,rgb in self.resources.items():
             row = Gtk.Button()
+            self.tiles[name] = row
             box = Gtk.Box(spacing=9, margin=3)
             mini = Graph(self.stats[name],rgb,name in ("CPU","Memory","GPU"))
             mini.set_size_request(65,45)
             self.graphs.append(mini)
             box.pack_start(mini,False,False,0)
             info = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
-            info.pack_start(label(name),False,False,0)
+            info.pack_start(label("Графический процессор 0" if name == "GPU" else name),False,False,0)
+            resource_title = info.get_children()[0]
+            resource_title.set_ellipsize(Pango.EllipsizeMode.END)
+            resource_title.set_max_width_chars(14)
             self.values[name] = label("", "muted")
             info.pack_start(self.values[name],False,False,0)
             box.pack_start(info,True,True,0)
@@ -168,15 +223,25 @@ class Manager(Gtk.ApplicationWindow):
         self.perf.pack_start(right,True,True,0)
         self.graph_title = label("CPU","large")
         self.graph_sub = label("","muted")
-        right.pack_start(self.graph_title,False,False,0)
+        title_row = Gtk.Box(spacing=8)
+        title_row.pack_start(self.graph_title,True,True,0)
+        self.hardware = label("")
+        self.hardware.set_ellipsize(Pango.EllipsizeMode.END)
+        self.hardware.set_max_width_chars(28)
+        title_row.pack_end(self.hardware,False,True,0)
+        right.pack_start(title_row,False,False,0)
+        self.cpu_name = next((s.partition(":")[2].strip() for s in Path("/proc/cpuinfo").read_text().splitlines() if s.startswith("model name")), "")
         right.pack_start(self.graph_sub,False,False,0)
         self.big = Graph(self.stats["CPU"], self.resources["CPU"], True)
         right.pack_start(self.big,True,True,0)
-        right.pack_start(label("Last 60 samples","muted"),False,False,0)
-        self.footer = label("")
+        self.duration = label("60 seconds","muted")
+        right.pack_start(self.duration,False,False,0)
+        self.footer = Gtk.Grid(column_spacing=16,row_spacing=3,margin_bottom=8)
         right.pack_start(self.footer,False,False,0)
         self.page = ""
+        self.connect("size-allocate",self.adapt_commands)
         self.show_all()
+        for caption in self.nav_labels.values(): caption.hide()
         self.go("Processes")
         self.sample()
         self.period = 1
@@ -186,7 +251,14 @@ class Manager(Gtk.ApplicationWindow):
 
     def settings(self, anchor):
         menu = Gtk.Menu()
-        for seconds, text in ((1,"Normal (1 second)"), (3,"Low (3 seconds)"), (0,"Paused")):
+        if anchor != self.options and self.page in ("Processes","Details"):
+            for text,action in (("Завершить задачу",self.end_task),("Режим эффективности",self.efficiency)):
+                item = Gtk.MenuItem(label=text)
+                item.set_sensitive(self.end.get_sensitive())
+                item.connect("activate",action)
+                menu.append(item)
+            menu.append(Gtk.SeparatorMenuItem())
+        for seconds, text in ((1,"Обычная скорость обновления"), (3,"Низкая скорость обновления"), (0,"Приостановить обновление")):
             item = Gtk.MenuItem(label=("✓  " if seconds == self.period else "") + text)
             item.connect("activate",lambda _,s=seconds:self.set_period(s))
             menu.append(item)
@@ -198,10 +270,54 @@ class Manager(Gtk.ApplicationWindow):
         self.period = seconds
         self.timer = GLib.timeout_add_seconds(seconds,self.sample) if seconds else 0
 
+    def nav_button(self,name,callback,icon):
+        b = Gtk.Button()
+        box = Gtk.Box(spacing=12)
+        box.pack_start(glyph(icon),False,False,3)
+        if name:
+            self.nav_labels[name] = label(name)
+            box.pack_start(self.nav_labels[name],False,False,0)
+        b.add(box)
+        b.connect("clicked",callback)
+        return b
+
     def toggle_nav(self, _):
         self.expanded = not self.expanded
-        for name,b in self.nav_buttons.items():
-            b.set_label(name if self.expanded else "")
+        for caption in self.nav_labels.values():
+            caption.set_visible(self.expanded)
+        self.nav.set_size_request(226 if self.expanded else 40,-1)
+        self.adapt_commands()
+
+    def adapt_commands(self,*_):
+        available = self.get_allocated_width() - (230 if self.expanded else 46)
+        processes = self.page in ("Processes","Details")
+        self.end.set_visible(processes and available >= 650)
+        self.eff.set_visible(processes and available >= 920)
+
+    def row_menu(self,tree,event):
+        if event.button != 3: return False
+        hit = tree.get_path_at_pos(int(event.x),int(event.y))
+        if not hit: return False
+        tree.get_selection().select_path(hit[0])
+        menu = Gtk.Menu()
+        if self.page in ("Processes","Details"):
+            for text,action in (("Завершить задачу",self.end_task),("Режим эффективности",self.efficiency)):
+                item = Gtk.MenuItem(label=text)
+                item.set_sensitive(self.end.get_sensitive())
+                item.connect("activate",action)
+                menu.append(item)
+        model,it = tree.get_selection().get_selected()
+        text = "\t".join(model.get_value(it,i) for i in range(len(self.columns)))
+        copy = Gtk.MenuItem(label="Копировать")
+        copy.connect("activate",lambda _: Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD).set_text(text,-1))
+        menu.append(copy)
+        menu.show_all()
+        menu.popup_at_pointer(event)
+        return True
+
+    def toggle_maximize(self):
+        if self.is_maximized(): self.unmaximize()
+        else: self.maximize()
 
     def go(self, page):
         if self.page == page:
@@ -210,15 +326,18 @@ class Manager(Gtk.ApplicationWindow):
         for name,b in self.nav_buttons.items():
             ctx = b.get_style_context()
             (ctx.add_class if name == page else ctx.remove_class)("active")
-        self.heading.set_text(page)
+        self.heading.set_text(tr(page))
         processes = page in ("Processes","Details")
+        self.search.set_visible(page != "Performance")
+        self.search.set_sensitive(processes)
         for b in (self.end,self.eff):
             b.set_visible(processes)
+        self.adapt_commands()
         self.stack.set_visible_child_name("graphs" if page == "Performance" else "list")
         if page == "Performance":
             self.select_resource(self.resource)
             return
-        columns = {"Processes":["Name","Status","CPU","Memory","Disk"],
+        columns = {"Processes":["Name","Status","CPU","Memory","Disk","Network"],
                    "Details":["Name","PID","User","Status","CPU","Memory"],
                    "Users":["User","Processes","Memory"],
                    "App history":["App (this session)","CPU time","Disk I/O"],
@@ -230,21 +349,69 @@ class Manager(Gtk.ApplicationWindow):
             self.tree.remove_column(col)
         self.model = Gtk.TreeStore(*([str]*len(columns)+[object]))
         for i,name in enumerate(columns):
-            cell = Gtk.CellRendererText(ypad=6,xpad=8,ellipsize=Pango.EllipsizeMode.END)
-            if page == "Processes" and name in ("CPU","Memory","Disk"):
-                cell.set_property("cell-background","#193647")
+            cell = Gtk.CellRendererText(ypad=4,xpad=8,ellipsize=Pango.EllipsizeMode.END)
+            metric = page == "Processes" and i >= 2
+            if metric:
                 cell.set_property("xalign",1.0)
-            col = Gtk.TreeViewColumn(name,cell,text=i)
-            col.set_expand(i == 0 or (page == "Services" and i == 2))
-            col.set_min_width(90 if i else 200)
+            col = Gtk.TreeViewColumn(tr(name),cell,text=i)
+            if page == "Processes" and i == 0:
+                icon = Gtk.CellRendererPixbuf(xpad=4)
+                col.pack_start(icon,False)
+                col.reorder(icon,0)
+                col.set_cell_data_func(icon,self.process_icon)
+                col.set_cell_data_func(cell,self.process_name)
+            if metric:
+                col.set_alignment(1)
+                col.set_cell_data_func(cell,self.heat_cell,name)
+            if page == "Processes" and name == "Status":
+                cell.set_property("foreground","#7abb73")
+                cell.set_property("xalign",1.0)
+                leaf = glyph("leaf_two",16).get_pixbuf()
+                indicator = Gtk.CellRendererPixbuf(xpad=6)
+                indicator.set_property("pixbuf",leaf)
+                col.pack_end(indicator,False)
+                col.set_cell_data_func(indicator,lambda _,renderer,model,it,_data:
+                    renderer.set_property("visible", (self.processes.get(model.get_value(it,len(self.columns)),{}).get("Nice") or 0)>=10))
+            col.set_expand(page != "Processes" and (i == 0 or (page == "Services" and i == 2)))
+            if page == "Processes":
+                col.set_sizing(Gtk.TreeViewColumnSizing.FIXED)
+                col.set_fixed_width((234,120,73,73,73,76)[i])
+            else:
+                col.set_min_width(85 if i else 150)
             col.set_resizable(True)
-            if processes:
+            if processes and name != "Network":
                 col.set_clickable(True)
                 col.connect("clicked",lambda _,n=name:self.sort(n))
             self.tree.append_column(col)
         self.tree.set_model(self.model)
+        if page == "Processes":
+            self.tree.append_column(Gtk.TreeViewColumn())
         self.tree.set_search_column(0)
         self.refresh_list()
+
+    def process_icon(self,col,cell,model,it,_):
+        data = self.processes.get(model.get_value(it,len(self.columns)))
+        cell.set_property("visible",bool(data))
+        if data:
+            app = self.apps.get(data["Name"].lower())
+            cell.set_property("gicon",(app and app.get_icon()) or Gio.ThemedIcon.new("application-x-executable"))
+
+    def process_name(self,col,cell,model,it,_):
+        group = model.get_value(it,len(self.columns)) is None
+        cell.set_property("foreground","#a8d8ef" if group else "#f4f4f4")
+        cell.set_property("size-points",11 if group else 10)
+        cell.set_property("ypad",8 if group else 4)
+
+    def heat_cell(self,col,cell,model,it,name):
+        data = self.processes.get(model.get_value(it,len(self.columns)))
+        if not data:
+            cell.set_property("cell-background-set",False)
+            return
+        value = data.get(name) or 0
+        if name == "Memory": value /= 10485760
+        if name == "Disk": value /= 1048576
+        level = min(1,value/15)
+        cell.set_property("cell-background","#%02x%02x%02x"%(15,int(34+14*level),int(55+43*level)))
 
     def sort(self,name):
         old, reverse = self.sorting
@@ -257,13 +424,17 @@ class Manager(Gtk.ApplicationWindow):
 
     @staticmethod
     def disk_total():
-        return sum(n.read_bytes+n.write_bytes for k,n in psutil.disk_io_counters(perdisk=True).items()
-                   if Path("/sys/block",k).exists() and not k.startswith(("loop","ram","zram")))
+        drives = {k:n for k,n in psutil.disk_io_counters(perdisk=True).items()
+                  if Path("/sys/block",k).exists() and not k.startswith(("loop","ram","zram"))}
+        return sum(n.read_bytes+n.write_bytes for n in drives.values()),{k:n.busy_time for k,n in drives.items()}
 
     def sample(self):
         now = time.monotonic()
         dt = max(.01,now-self.last)
-        net,disks = self.network_total(),self.disk_total()
+        net = self.network_total()
+        disks,busy = self.disk_total()
+        self.disk_percent = min(100,max((max(0,t-self.disk_busy.get(k,t))/dt/10 for k,t in busy.items()),default=0))
+        self.disk_busy = busy
         self.rates = {"CPU":psutil.cpu_percent(), "Memory":psutil.virtual_memory().percent,
                       "Network":max(0,net-self.net)/dt,"Disk":max(0,disks-self.disks)/dt}
         if "GPU" in self.resources:
@@ -284,7 +455,7 @@ class Manager(Gtk.ApplicationWindow):
                     self.values["GPU"].set_text("Unavailable")
         self.net,self.disks,self.last = net,disks,now
         entries,io = {},{}
-        attrs = ["name","pid","create_time","username","memory_info","cpu_percent","io_counters","status","nice"]
+        attrs = ["name","pid","ppid","create_time","username","memory_info","cpu_percent","io_counters","status","nice"]
         for proc in psutil.process_iter(attrs,ad_value=None):
             a = proc.info
             if a["create_time"] is None:
@@ -304,8 +475,8 @@ class Manager(Gtk.ApplicationWindow):
                 totals[0] += cpu*dt/100
                 totals[1] += (rate or 0)*dt
             entries[ident] = {"Name":name,"App":app.get_display_name() if app else None,
-                              "PID":proc.pid,"User":a["username"] or "—","Status":a["status"] or "—",
-                              "CPU":cpu/(psutil.cpu_count() or 1),
+                              "PID":proc.pid,"Parent":a["ppid"],"User":a["username"] or "—","Status":a["status"] or "—",
+                              "CPU":cpu/(psutil.cpu_count() or 1),"Nice":a["nice"],
                               "Memory":a["memory_info"].rss if a["memory_info"] else 0,"Disk":rate}
         self.processes,self.io_prev = entries,io
         for key,v in self.rates.items():
@@ -319,11 +490,33 @@ class Manager(Gtk.ApplicationWindow):
 
     def select_resource(self,name):
         self.resource = name
-        self.graph_title.set_text(name)
-        self.graph_sub.set_text({"CPU":"Utilization (%)","Memory":"Physical memory in use (%)","GPU":self.gpu_name or "GPU utilization (%)",
-                                 "Disk":"Read + write throughput (MB/s)","Network":"Send + receive throughput (MB/s)"}[name])
+        self.graph_title.set_text(tr(name))
+        self.graph_sub.set_text({"CPU":"% использования","Memory":"Использование физической памяти (%)","GPU":"% использования",
+                                 "Disk":"Чтение и запись (МБ/с)","Network":"Отправка и получение (МБ/с)"}[name])
         self.big.values,self.big.rgb,self.big.percent = self.stats[name],self.resources[name],name in ("CPU","Memory","GPU")
-        self.footer.set_text(f"{self.values[name].get_text()}     •     {len(self.processes)} processes     •     {psutil.cpu_count()} logical processors")
+        for key,tile in self.tiles.items():
+            ctx = tile.get_style_context()
+            (ctx.add_class if key == name else ctx.remove_class)("selected-resource")
+        self.hardware.set_text(self.cpu_name if name == "CPU" else self.gpu_name if name == "GPU" else "")
+        self.duration.set_text(f"{60 * (getattr(self,'period',1) or 1)} секунд")
+        vm = psutil.virtual_memory()
+        if name == "CPU":
+            freq = psutil.cpu_freq()
+            uptime = int(time.time()-psutil.boot_time())
+            metrics = [("Utilization",self.values[name].get_text()),("Speed",f"{freq.current/1000:.2f} GHz" if freq else "—"),
+                       ("Logical processors",str(psutil.cpu_count())),("Processes",str(len(self.processes))),
+                       ("Up time",f"{uptime//86400}:{uptime//3600%24:02}:{uptime//60%60:02}:{uptime%60:02}"),("Cores",str(psutil.cpu_count(logical=False) or "—"))]
+        elif name == "Memory":
+            metrics = [("In use",amount(vm.total-vm.available)),("Available",amount(vm.available)),("Installed",amount(vm.total))]
+        else:
+            metrics = [("Utilization" if name == "GPU" else "Throughput",self.values[name].get_text())]
+        for child in self.footer.get_children(): self.footer.remove(child)
+        for i,(caption,value) in enumerate(metrics):
+            caption_widget = label(caption,"muted")
+            caption_widget.set_ellipsize(Pango.EllipsizeMode.END)
+            self.footer.attach(caption_widget,i%3,(i//3)*2,1,1)
+            self.footer.attach(label(value,"metric"),i%3,(i//3)*2+1,1,1)
+        self.footer.show_all()
         for graph in [self.big,*self.graphs]:
             graph.queue_draw()
 
@@ -341,11 +534,7 @@ class Manager(Gtk.ApplicationWindow):
         selected = self.selected()
         adj = self.scroller.get_vadjustment()
         scroll = adj.get_value()
-        collapsed = set()
-        if self.page == "Processes":
-            for row in self.model:
-                if self.model.iter_has_child(row.iter) and not self.tree.row_expanded(row.path):
-                    collapsed.add(row[0].split(" (")[0])
+        opened = {row[len(self.columns)] for row in self.model if self.tree.row_expanded(row.path)}
         self.tree.set_model(None)
         self.model.clear()
         restore = None
@@ -357,23 +546,40 @@ class Manager(Gtk.ApplicationWindow):
                 value = item[1][by]
                 return value.casefold() if isinstance(value,str) else value if value is not None else -1
             ordered = sorted(self.processes.items(),key=order,reverse=rev)
-            groups = [("Apps",[(k,v) for k,v in ordered if v["App"]]),
-                      ("Background processes",[(k,v) for k,v in ordered if not v["App"]])] if self.page == "Processes" else [("",ordered)]
-            for title,items in groups:
-                parent = self.model.append(None,[f"{title} ({len(items)})"]+[""]*(len(self.columns)-1)+[None]) if title else None
-                for ident,data in items:
-                    fields = dict(data)
-                    if title and data["App"]: fields["Name"] = data["App"]
-                    fields.update(CPU=f'{data["CPU"]:.1f}%',Memory=amount(data["Memory"]),
-                                  Disk="—" if data["Disk"] is None else amount(data["Disk"])+"/s")
-                    it = self.model.append(parent,[str(fields[c]) for c in self.columns]+[ident])
-                    if ident == selected: restore = it
-                if parent and title not in collapsed:
-                    expand.append(self.model.get_path(parent))
+            query = self.search.get_text().casefold().strip()
+            if query:
+                ordered = [(k,v) for k,v in ordered if any(query in str(v[c] or "").casefold() for c in ("Name","App","PID","User"))]
+            parents = {}
+            children = {}
             if self.page == "Processes":
-                for c in ("CPU","Memory","Disk"):
+                by_pid = {k[0]:(k,v) for k,v in ordered}
+                for ident,data in ordered:
+                    parent = by_pid.get(data["Parent"])
+                    if parent and parent[0] != ident and parent[1]["Name"] == data["Name"]:
+                        parents[ident] = parent[0]
+                        children.setdefault(parent[0],[]).append((ident,data))
+            def append(ident,data,parent=None):
+                nonlocal restore
+                fields = dict(data)
+                if self.page == "Processes":
+                    name = data["App"] or data["Name"]
+                    n = len(children.get(ident,()))
+                    fields["Name"] = f"{name} ({n+1})" if n else name
+                    fields["Status"] = "Ⅱ" if data["Status"] == "stopped" else ""
+                    fields["Network"] = "—"
+                fields.update(CPU=f'{data["CPU"]:.1f}%'.replace(".",","),Memory=amount(data["Memory"]),
+                              Disk="—" if data["Disk"] is None else amount(data["Disk"])+"/с")
+                it = self.model.append(parent,[str(fields[c]) for c in self.columns]+[ident])
+                if ident == selected: restore = it
+                if ident in opened: expand.append(self.model.get_path(it))
+                for child,values in children.get(ident,()): append(child,values,it)
+            for ident,data in ordered:
+                if ident not in parents: append(ident,data)
+            if self.page == "Processes":
+                for c in ("CPU","Memory","Disk","Network"):
                     v = self.rates.get(c,0)
-                    self.tree.get_column(self.columns.index(c)).set_title((amount(v)+"/s" if c=="Disk" else f"{v:.0f}%")+"\n"+c)
+                    total = f"{self.disk_percent:.0f}%" if c=="Disk" else f"{v*8/1e6:.1f} Мбит/с" if c=="Network" else f"{v:.0f}%"
+                    self.tree.get_column(self.columns.index(c)).set_title(total+"\n"+tr(c))
         elif self.page == "App history":
             for name,(seconds,io) in sorted(self.history.items()):
                 self.model.append(None,[name,f"{seconds:.1f} s",amount(io),None])
@@ -460,15 +666,23 @@ def activate(app):
     Gtk.Settings.get_default().set_property("gtk-application-prefer-dark-theme",True)
     css = Gtk.CssProvider()
     css.load_from_data(b"""
-        window, headerbar {background:#202329; color:#f3f3f3;}
-        .pane, treeview.view {background:#252525; color:#f1f1f1;}
+        window {background:#202020; color:#f3f3f3; font-family:"Segoe UI","Noto Sans",sans-serif; font-size:13px;}
+        headerbar {background:#202020; color:#f3f3f3; min-height:46px; padding:0 0 0 16px; border:0; box-shadow:none;}
+        headerbar entry {background:#2c2c2c; color:#eee; border:1px solid #414349; border-bottom-color:#747578; border-radius:5px; padding:0 9px; min-height:30px;}
+        .pane, treeview.view {background:#191919; color:#f1f1f1;}
+        .pane {border-radius:8px 0 0 0; border:1px solid #252525;}
+        #navigation button {min-height:36px; padding:0 6px;}
+        #commandbar {border-bottom:1px solid #303030; padding-right:8px;}
         treeview.view:selected {background:#345269;}
-        header button {background:#292929; color:#eeeeee; border-radius:0;}
         button {background:transparent; box-shadow:none; border:1px solid transparent; border-radius:5px;}
-        button:hover, button.active {background:#373a3e;}
-        button.active {border-left-color:#63c9f3;}
-        .heading, .title {font-weight:bold;} .heading {font-size:16px;}
-        .large {font-size:26px;} .muted {color:#bdbdbd;}
+        button:hover, button.active,button.selected-resource {background:#373a3e;}
+        button.active {background-image:linear-gradient(#65cafa,#65cafa);background-size:3px 16px;background-position:left center;background-repeat:no-repeat;}
+        button:disabled {opacity:.45;}
+        #caption-subtract,#caption-square,#caption-dismiss {border:0;border-radius:0; min-width:44px;min-height:36px;padding:0;}
+        #caption-dismiss:hover {background:#c42b1c;}
+        treeview header button {background:#191919; color:#eee; border:0;border-right:1px solid #303030;border-bottom:1px solid #303030; border-radius:0;padding:5px 8px;}
+        .title {font-size:13px; font-weight:normal;} .heading {font-size:16px;font-weight:600;}
+        .large {font-size:27px;} .metric {font-size:20px;} .muted {color:#bdbdbd;font-size:12px;}
     """)
     Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(),css,Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
     Manager(app)

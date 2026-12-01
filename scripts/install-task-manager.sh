@@ -8,6 +8,8 @@ manager="$data/windows-modern/task-manager/taskmgr.py"
     exit 1
 }
 install -Dm755 "$repo/task-manager/taskmgr.py" "$manager"
+install -d "$(dirname "$manager")/icons"
+install -m644 "$repo"/task-manager/icons/*.svg "$repo/assets/fluent/LICENSE" "$(dirname "$manager")/icons/"
 mkdir -p "$data/applications"
 cat > "$data/applications/windows11-task-manager.desktop" <<EOF
 [Desktop Entry]
