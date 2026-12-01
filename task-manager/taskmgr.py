@@ -164,6 +164,7 @@ class Manager(Gtk.ApplicationWindow):
         header.pack_end(controls)
         self.set_titlebar(header)
         body = Gtk.Box()
+        body.set_name("task-manager-body")
         outer.pack_start(body, True, True, 0)
         self.nav = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4, margin=3)
         self.nav.set_size_request(40,-1)
@@ -696,8 +697,8 @@ def activate(app):
         #caption-subtract,#caption-square,#caption-dismiss {border:0;border-radius:0; min-width:44px;min-height:36px;padding:0;}
         #caption-dismiss:hover {background:#c42b1c;}
         treeview header button {background:#191919; color:#eee; border:0;border-right:1px solid #303030;border-bottom:1px solid #303030; border-radius:0;padding:5px 8px;}
-        window.blurred {background:rgba(20,20,21,.74);}
-        window.blurred headerbar, window.blurred #navigation {background:transparent;}
+        window.blurred, window.blurred #navigation {background:transparent;}
+        window.blurred headerbar, window.blurred #task-manager-body {background:rgba(20,20,21,.74);}
         window.blurred #navigation button:hover,
         window.blurred #navigation button.active {background-color:rgba(82,84,88,.43);}
         window.blurred .pane {background:#191919;}
