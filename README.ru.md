@@ -6,7 +6,9 @@
 
 **Ctrl+Shift+Esc** открывает диспетчер задач в стиле Windows (GTK 3, PyGObject, Pycairo и psutil). Его также можно открыть через контекстное меню панели задач.
 
-![Рабочий стол KDE Plasma с меню «Пуск» и Dolphin](assets/desktop-preview.png)
+![Меню «Пуск»](assets/start-menu.jpg)
+
+![Проводник и Диспетчер задач](assets/explorer-task-manager.jpg)
 
 ## Установка
 

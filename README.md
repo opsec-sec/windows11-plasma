@@ -6,7 +6,9 @@ A Windows 11-style dark theme, taskbar, Start menu, system tray, window switcher
 
 **Ctrl+Shift+Esc** opens the Windows-style Task Manager (GTK 3, PyGObject, Pycairo, and psutil). It is also available from the taskbar context menu.
 
-![KDE Plasma desktop with the Start menu and Dolphin](assets/desktop-preview.png)
+![Start menu](assets/start-menu.jpg)
+
+![Explorer and Task Manager](assets/explorer-task-manager.jpg)
 
 ## Installation
 
