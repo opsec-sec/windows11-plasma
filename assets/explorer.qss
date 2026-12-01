@@ -21,8 +21,10 @@ QToolBar {
 }
 
 QToolBar#explorerTabs {
-    padding: 4px 8px 0;
+    padding: 4px 0 0 8px;
 }
+
+QToolBar#explorerTabs QToolButton#window-close:hover { background: #c42b1c; }
 
 QToolBar#mainToolBar {
     spacing: 5px;

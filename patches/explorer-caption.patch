@@ -1,0 +1,87 @@
+--- a/src/dolphinmainwindow.cpp
++++ b/src/dolphinmainwindow.cpp
+@@ -8,6 +8,7 @@
+ 
+ #include "dolphinmainwindow.h"
+ #include <KWindowEffects>
++#include <QMouseEvent>
+ #include <QWindow>
+ #include "explorerhomelocation.h"
+ #include <Purpose/AlternativesModel>
+@@ -151,7 +152,8 @@
+         connect(qApp, &QGuiApplication::focusWindowChanged, this, [this](QWindow *focused) {
+             auto *surface = windowHandle();
+             if (!surface) return;
+-            const bool active = focused == surface && KWindowEffects::isEffectAvailable(KWindowEffects::BlurBehind);
++            // Submit on first focus too: Wayland capabilities arrive asynchronously.
++            const bool active = focused == surface;
+             KWindowEffects::enableBlurBehind(surface, active);
+             setProperty("explorerBackdrop", active);
+             style()->unpolish(this);
+@@ -325,6 +327,8 @@
+                                         height() - edge.y() - 1, QColor(41, 41, 41));
+             }
+         };
++        const bool integratedFrame = KWindowSystem::isPlatformWayland();
++        if (integratedFrame) setWindowFlag(Qt::FramelessWindowHint);
+         auto *header = new TabStrip(this);
+         header->setObjectName(QStringLiteral("explorerTabs"));
+         header->setWindowTitle(i18n("Tabs"));
+@@ -340,6 +344,57 @@
+         plus->setIconSize(QSize(16, 16));
+         plus->setAutoRaise(true);
+         header->addWidget(plus);
++        if (integratedFrame) {
++            // Let the compositor perform move and resize so snapping still works.
++            class FrameInput final : public QObject {
++            public:
++                FrameInput(QWidget *frame, QWidget *grip) : QObject(frame), frame(frame), grip(grip) {}
++                bool eventFilter(QObject *object, QEvent *event) override {
++                    if (event->type() != QEvent::MouseButtonPress && event->type() != QEvent::MouseButtonDblClick) return false;
++                    auto *receiver = qobject_cast<QWidget *>(object);
++                    if (!receiver || receiver->window() != frame || !frame->windowHandle()) return false;
++                    auto *mouse = static_cast<QMouseEvent *>(event);
++                    if (mouse->button() != Qt::LeftButton) return false;
++                    const QPoint pos = frame->mapFromGlobal(mouse->globalPosition().toPoint());
++                    if (!frame->isMaximized() && event->type() == QEvent::MouseButtonPress) {
++                        Qt::Edges edges;
++                        if (pos.x() < 5) edges |= Qt::LeftEdge;
++                        if (pos.y() < 5) edges |= Qt::TopEdge;
++                        if (pos.x() >= frame->width()-5) edges |= Qt::RightEdge;
++                        if (pos.y() >= frame->height()-5) edges |= Qt::BottomEdge;
++                        if (edges && frame->windowHandle()->startSystemResize(edges)) return true;
++                    }
++                    if (receiver != grip) return false;
++                    if (event->type() == QEvent::MouseButtonDblClick) {
++                        frame->isMaximized() ? frame->showNormal() : frame->showMaximized();
++                        return true;
++                    }
++                    return frame->windowHandle()->startSystemMove();
++                }
++            private:
++                QWidget *frame;
++                QWidget *grip;
++            };
++            auto *grip = new QWidget(header);
++            grip->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
++            header->addWidget(grip);
++            qApp->installEventFilter(new FrameInput(this, grip));
++            auto caption = [header](const QString &name, const QString &text) {
++                auto *button = new QToolButton(header);
++                button->setObjectName(name);
++                button->setAccessibleName(text);
++                button->setToolTip(text);
++                button->setIcon(QIcon::fromTheme(name));
++                button->setIconSize(QSize(14,14));
++                button->setFixedSize(42,32);
++                header->addWidget(button);
++                return button;
++            };
++            connect(caption(QStringLiteral("window-minimize"),i18n("Minimize")), &QToolButton::clicked,this,&QWidget::showMinimized);
++            auto *maximize = caption(QStringLiteral("window-maximize"),i18n("Maximize"));
++            connect(maximize,&QToolButton::clicked,this,[this] { isMaximized() ? showNormal() : showMaximized(); });
++            connect(caption(QStringLiteral("window-close"),i18n("Close")), &QToolButton::clicked,this,&QWidget::close);
++        }
+         insertToolBar(toolBar(), header);
+         insertToolBarBreak(toolBar());
+         auto *search = new QLineEdit(toolBar());
