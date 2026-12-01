@@ -701,7 +701,7 @@ def activate(app):
         window.blurred #navigation button:hover,
         window.blurred #navigation button.active {background-color:rgba(82,84,88,.43);}
         window.blurred headerbar {background:rgba(40,40,42,.20);}
-        window.blurred .pane {background:transparent;}
+        window.blurred .pane {background:#191919;}
         window.blurred treeview.view, window.blurred stack, window.blurred scrolledwindow {background:transparent;}
         window.blurred treeview.view:selected {background:#345269;}
         window.blurred treeview header button {background:rgba(24,24,26,.16);}
