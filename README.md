@@ -4,6 +4,8 @@
 
 A Windows 11-style dark theme, taskbar, Start menu, system tray, window switcher, and customized Dolphin file manager. Dolphin places tabs above the navigation bar and the search box on the right. Its Home page shows Quick access, Favorites, and recent local files.
 
+**Ctrl+Shift+Esc** opens the Windows-style Task Manager (GTK 3, PyGObject, Pycairo, and psutil). It is also available from the taskbar context menu.
+
 ![KDE Plasma desktop with the Start menu and Dolphin](assets/desktop-preview.png)
 
 ## Installation

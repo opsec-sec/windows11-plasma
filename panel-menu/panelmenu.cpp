@@ -3,6 +3,7 @@
 #include <KPluginFactory>
 #include <QAction>
 #include <QProcess>
+#include <QStandardPaths>
 #include <QLocale>
 
 class PanelMenu final : public Plasma::ContainmentActions
@@ -16,7 +17,11 @@ public:
                               ru ? QStringLiteral("Диспетчер задач") : QStringLiteral("Task Manager"), this);
         settings = new QAction(QIcon::fromTheme(QStringLiteral("configure")),
                                ru ? QStringLiteral("Параметры панели задач") : QStringLiteral("Taskbar settings"), this);
-        connect(monitor, &QAction::triggered, this, [] { QProcess::startDetached(QStringLiteral("plasma-systemmonitor"), {}); });
+        connect(monitor, &QAction::triggered, this, [] {
+            const QString manager = QStandardPaths::locate(QStandardPaths::GenericDataLocation, QStringLiteral("windows-modern/task-manager/taskmgr.py"));
+            if (manager.isEmpty() || !QProcess::startDetached(manager, {}))
+                QProcess::startDetached(QStringLiteral("plasma-systemmonitor"), {});
+        });
         connect(settings, &QAction::triggered, this, [this] {
             if (auto *panel = containment()) Q_EMIT panel->configureRequested(panel);
         });

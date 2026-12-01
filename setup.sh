@@ -64,6 +64,7 @@ apply_patch "$theme" "$repo/patches/tray-flyouts.patch"
 sed -i 's/arguments: \["Windows11TaskView", "default"\]/arguments: ["Overview", "default"]/' "$theme/plasma/applets/org.kde.windowsmodern.taskview/contents/ui/main.qml"
 cmake -S "$repo/panel-menu" -B "$cache/build-panel-menu" -G Ninja
 cmake --build "$cache/build-panel-menu"
+bash "$repo/scripts/install-task-manager.sh" "$theme"
 install -Dm755 "$cache/build-panel-menu/windows11.panelmenu.so" "$root/qt-plugins/plasma/containmentactions/windows11.panelmenu.so.new"
 mv -f "$root/qt-plugins/plasma/containmentactions/windows11.panelmenu.so.new" "$root/qt-plugins/plasma/containmentactions/windows11.panelmenu.so"
 for component in dolphin tray; do
