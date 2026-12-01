@@ -8,6 +8,11 @@ QMainWindow::separator {
     background: #303030;
 }
 
+QMainWindow[explorerBackdrop="true"] { background: rgba(20,20,21,189); }
+QMainWindow[explorerBackdrop="true"] QToolBar#explorerTabs,
+QMainWindow[explorerBackdrop="true"] QToolBar#mainToolBar { background: transparent; }
+DolphinViewContainer { background: #191919; }
+
 QToolBar {
     background: #202020;
     border: none;

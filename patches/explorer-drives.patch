@@ -1,0 +1,106 @@
+--- a/src/dolphinviewcontainer.cpp
++++ b/src/dolphinviewcontainer.cpp
+@@ -6,6 +6,8 @@
+ 
+ #include "dolphinviewcontainer.h"
+ #include "explorerhome.h"
++#include <QStorageInfo>
++#include <QProgressBar>
+ 
+ #include "admin/bar.h"
+ #include "admin/workerintegration.h"
+@@ -183,9 +185,46 @@
+                                              + QStringLiteral("/windows-modern/Explorer Home"));
+     auto *homePage = new ExplorerHome(this, [this](const QUrl &location) { setUrl(location); });
+     m_topLayout->addWidget(homePage, positionFor.view, 0);
+-    auto showLocation = [this, homePage, homeUrl](const QUrl &location) {
++    auto *computer = new QScrollArea(this);
++    computer->setWidgetResizable(true);
++    computer->setFrameShape(QFrame::NoFrame);
++    m_topLayout->addWidget(computer, positionFor.view, 0);
++    auto showLocation = [this, homePage, homeUrl, computer](const QUrl &location) {
+         const bool home = location.matches(homeUrl, QUrl::StripTrailingSlash);
+-        m_view->setVisible(!home);
++        const bool drives = location.matches(homeUrl.resolved(QUrl(QStringLiteral("This PC"))), QUrl::StripTrailingSlash);
++        computer->setVisible(drives);
++        if (drives) {
++            auto *body = new QWidget;
++            auto *layout = new QVBoxLayout(body);
++            layout->setContentsMargins(16, 12, 12, 12);
++            layout->addWidget(new QLabel(i18n("Devices and drives"), body));
++            for (const auto &volume : QStorageInfo::mountedVolumes()) {
++                if (!volume.isReady() || !volume.isValid() || volume.bytesTotal() <= 0) continue;
++                if (!volume.isRoot() && !volume.rootPath().startsWith(QStringLiteral("/run/media/"))
++                    && !volume.rootPath().startsWith(QStringLiteral("/media/")) && !volume.rootPath().startsWith(QStringLiteral("/mnt/"))) continue;
++                auto *tile = new QToolButton(body);
++                tile->setAutoRaise(true);
++                auto *grid = new QGridLayout(tile);
++                auto *icon = new QLabel(tile);
++                icon->setPixmap(QIcon::fromTheme(QStringLiteral("drive-harddisk")).pixmap(44,44));
++                grid->addWidget(icon, 0, 0, 3, 1);
++                grid->addWidget(new QLabel(volume.isRoot() ? i18n("Local Disk (/)") : volume.displayName(), tile), 0, 1);
++                auto *bar = new QProgressBar(tile);
++                bar->setTextVisible(false);
++                bar->setFixedSize(186, 12);
++                bar->setValue(qRound(100.0 * (1.0 - double(volume.bytesAvailable()) / volume.bytesTotal())));
++                bar->setStyleSheet(QStringLiteral("QProgressBar {background:#ddd;border:1px solid #aaa;} QProgressBar::chunk {background:#1687be;}"));
++                grid->addWidget(bar, 1, 1);
++                grid->addWidget(new QLabel(i18n("%1 free of %2", QLocale().formattedDataSize(volume.bytesAvailable()), QLocale().formattedDataSize(volume.bytesTotal())),tile), 2, 1);
++                tile->setMinimumSize(grid->sizeHint());
++                tile->setAccessibleName(volume.displayName());
++                connect(tile,&QToolButton::clicked,this,[this,path=volume.rootPath()] { setUrl(QUrl::fromLocalFile(path)); });
++                layout->addWidget(tile, 0, Qt::AlignLeft);
++            }
++            layout->addStretch();
++            computer->setWidget(body);
++        }
++        m_view->setVisible(!home && !drives);
+         homePage->setVisible(home);
+         m_statusBar->setVisible(!home && GeneralSettings::showStatusBar() != GeneralSettings::EnumShowStatusBar::Disabled, WithoutAnimation);
+         if (home) {
+--- a/src/panels/places/placespanel.cpp
++++ b/src/panels/places/placespanel.cpp
+@@ -100,7 +100,8 @@
+             link(location == QStandardPaths::MoviesLocation ? i18n("Videos") : QStandardPaths::displayName(location), QLatin1String(icon), QUrl::fromLocalFile(path));
+     }
+     gap();
+-    link(i18n("This PC"), QStringLiteral("computer"), QUrl::fromLocalFile(QStringLiteral("/")));
++    link(i18n("This PC"), QStringLiteral("computer"), explorerHomeLocation().resolved(QUrl(QStringLiteral("This PC"))));
++    link(i18n("Local Disk (/)"), QStringLiteral("drive-harddisk"), QUrl::fromLocalFile(QStringLiteral("/")));
+     link(i18n("Network"), QStringLiteral("network-workgroup"), QUrl(QStringLiteral("remote:/")));
+     m_homeLinks->setCurrentRow(0);
+     auto activate = [this](QListWidgetItem *item) {
+--- a/src/views/viewproperties.cpp
++++ b/src/views/viewproperties.cpp
+@@ -209,7 +209,7 @@
+             m_filePath = destinationDir(QStringLiteral("local")) + m_filePath;
+         }
+ 
+-        if (m_filePath == QStandardPaths::writableLocation(QStandardPaths::DownloadLocation)) {
++        if (url.toLocalFile() == QStandardPaths::writableLocation(QStandardPaths::DownloadLocation)) {
+             useDownloadsView = true;
+         }
+     } else {
+@@ -271,6 +271,9 @@
+                 setVisibleRoles({"text", "path", "accesstime"});
+             } else {
+                 setSortRole(QByteArrayLiteral("modificationtime"));
++                setViewMode(DolphinView::DetailsView);
++                setVisibleRoles({"text", "modificationtime", "type", "size"});
++                setPreviewsShown(false);
+             }
+         } else {
+             m_changedProps = false;
+--- a/src/dolphinplacesmodelsingleton.cpp
++++ b/src/dolphinplacesmodelsingleton.cpp
+@@ -21,6 +21,10 @@
+ {
+     connect(&Trash::instance(), &Trash::emptinessChanged, this, &DolphinPlacesModel::slotTrashEmptinessChanged);
+     const QUrl home = explorerHomeLocation();
++    const auto computer = home.resolved(QUrl(QStringLiteral("This PC")));
++    if (url(closestItem(computer)) != computer) {
++        addPlace(i18n("This PC"), computer, QStringLiteral("computer"), QCoreApplication::applicationName());
++    }
+     if (url(closestItem(home)) != home) {
+         addPlace(i18n("Home"), home, QStringLiteral("user-home"), QCoreApplication::applicationName());
+         const QModelIndex added = closestItem(home);

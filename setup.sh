@@ -49,7 +49,7 @@ menu="$cache/menu11"
 checkout https://github.com/Jeysef/KDE-Windows-Modern.git f5d537260c0979eff8e175ed9b9b1218bacb3452 "$theme"
 checkout https://github.com/KDE/dolphin.git 2fdee206603fd3a21928984e9a3d404e82ae9890 "$dolphin"
 checkout https://github.com/Eisteed/menu-11-next.git eda5490e4e0b66c2bf7fe1c9594ab9ba605545c7 "$menu"
-dolphin_patches=(dolphin dolphin-appearance explorer-home tab-edge command-icons icon-size folder-sidebar)
+dolphin_patches=(dolphin dolphin-appearance explorer-home tab-edge command-icons icon-size folder-sidebar explorer-drives explorer-focus)
 # Later patches can modify the context of earlier patches. Resume after the
 # newest installed patch rather than reverse-checking from the beginning.
 for ((i=${#dolphin_patches[@]}-1; i>=0; i--)); do
@@ -58,7 +58,10 @@ done
 for patch_name in "${dolphin_patches[@]:i+1}"; do
     apply_patch "$dolphin" "$repo/patches/$patch_name.patch"
 done
-apply_patch "$menu" "$repo/patches/menu11.patch"
+if ! git -C "$menu" apply --reverse --check "$repo/patches/start-categories.patch" 2>/dev/null; then
+    apply_patch "$menu" "$repo/patches/menu11.patch"
+    apply_patch "$menu" "$repo/patches/start-categories.patch"
+fi
 apply_patch "$theme" "$repo/patches/tray-flyouts.patch"
 # Migrate cached copies of the previously patched Task View button.
 sed -i 's/arguments: \["Windows11TaskView", "default"\]/arguments: ["Overview", "default"]/' "$theme/plasma/applets/org.kde.windowsmodern.taskview/contents/ui/main.qml"

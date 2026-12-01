@@ -1,0 +1,176 @@
+--- a/contents/ui/MenuRepresentation.qml
++++ b/contents/ui/MenuRepresentation.qml
+@@ -905,27 +905,20 @@
+                 documentsGrid.currentIndex = -1;
+             }
+ 
+-            height: (root.cellSizeHeight * Plasmoid.configuration.numberRows)
+-                  + (topRow.height * 2)
+-                  + ((docsIconSize + Kirigami.Units.largeSpacing) * 5)
+-                  + (3 * Kirigami.Units.largeSpacing)
+-                  + Kirigami.Units.gridUnit
+-                  + Kirigami.Units.largeSpacing * 2
+-                  + (Plasmoid.configuration.showRecentApps
+-                     ? Kirigami.Units.iconSizes.medium + Kirigami.Units.largeSpacing * 3
+-                     : 0)
+-                  + (rootItem.pinnedFoldersData.length > 0
+-                     ? (Math.ceil(rootItem.pinnedFoldersData.length / Math.max(1, Plasmoid.configuration.numberColumns)) * root.cellSizeHeight + Kirigami.Units.largeSpacing * 2)
+-                     : 0)
+-
+-            // PAGE 1
+-            Column {
+-                width: rootItem.widthComputed
+-                spacing: Kirigami.Units.largeSpacing * 2
+-                function tryActivate(row, col) {
+-                    globalFavoritesGrid.tryActivate(row, col);
+-                }
+-
++            height: Math.min(650, Math.max(330, Screen.desktopAvailableHeight - 200))
++
++            // Pinned, Recent and All share one scrolling surface.
++            Flickable {
++                clip: true
++                contentWidth: width
++                contentHeight: landing.implicitHeight
++                boundsBehavior: Flickable.StopAtBounds
++                ScrollBar.vertical: ScrollBar {}
++                function tryActivate(row, col) { globalFavoritesGrid.tryActivate(row, col); }
++                Column {
++                    id: landing
++                    width: parent.width
++                    spacing: Kirigami.Units.largeSpacing * 2
+                 RowLayout {
+                     id: topRow
+                     width: parent.width
+@@ -939,18 +932,7 @@
+                             color: colorWithAlpha(Kirigami.Theme.textColor, 0.9)
+                             level: 5
+                             font.weight: Font.Bold
+-                            text: {
+-                                var first = menuUser.fullName.split(" ")[0];
+-                                return first.length > 0
+-                                    ? rootItem.timeGreeting + ", " + first
+-                                    : rootItem.timeGreeting;
+-                            }
+-                        }
+-
+-                        Text {
+                             text: i18n("Pinned")
+-                            color: colorWithAlpha(Kirigami.Theme.textColor, 0.45)
+-                            font.pointSize: Kirigami.Theme.defaultFont.pointSize * 0.8
+                         }
+                     }
+ 
+@@ -986,7 +968,7 @@
+                 ItemGridView {
+                     id: globalFavoritesGrid
+                     width: parent.width
+-                    height: root.cellSizeHeight * Plasmoid.configuration.numberRows
++                    height: root.cellSizeHeight * Math.max(1, Math.min(Plasmoid.configuration.numberRows, Math.ceil(count / Plasmoid.configuration.numberColumns)))
+                     itemColumns: 1
+                     dragEnabled: true
+                     dropEnabled: true
+@@ -1275,7 +1257,7 @@
+                     height: recentAppsStripHeight
+                           + butttonActionAllApps.implicitHeight
+                           + Kirigami.Units.largeSpacing * 2
+-                          + (docsIconSize + Kirigami.Units.largeSpacing * 2) * 3
++                          + (docsIconSize + Kirigami.Units.largeSpacing * 2) * 2
+ 
+                     // Recently opened apps — horizontal icon strip
+                     Item {
+@@ -1394,7 +1376,7 @@
+                         PlasmaExtras.Heading {
+                             color: colorWithAlpha(Kirigami.Theme.textColor, 0.8)
+                             level: 5
+-                            text: i18n("Recommended")
++                            text: i18n("Recent")
+                             Layout.leftMargin: Kirigami.Units.smallSpacing
+                             font.weight: Font.Bold
+                         }
+@@ -1425,11 +1407,11 @@
+                         id: documentsGrid
+                         y: docsContainer.recentAppsStripHeight + butttonActionAllApps.implicitHeight + Kirigami.Units.largeSpacing * 2
+                         width: rootItem.widthComputed
+-                        height: (docsIconSize + Kirigami.Units.largeSpacing * 2) * 3
++                        height: (docsIconSize + Kirigami.Units.largeSpacing * 2) * 2
+                         itemColumns: 2
+                         dragEnabled: true
+                         dropEnabled: true
+-                        cellWidth: rootItem.widthComputed * 0.48
++                        cellWidth: Math.floor(width / 3)
+                         cellHeight: docsIconSize + Kirigami.Units.largeSpacing * 2
+                         iconSize: docsIconSize
+                         clip: true
+@@ -1446,6 +1428,63 @@
+                             }
+                         }
+                     }
++                }
++                RowLayout {
++                    width: parent.width
++                    PC3.Label { text: i18n("All"); font.bold: true; Layout.fillWidth: true }
++                    PC3.ToolButton { text: i18n("Categories"); onClicked: { view.currentIndex = 1; } }
++                }
++                Grid {
++                    width: parent.width
++                    columns: 4
++                    spacing: 10
++                    Repeater {
++                        model: categoryRootModel
++                        delegate: Column {
++                            id: categoryCard
++                            required property int index
++                            required property string display
++                            readonly property var apps: categoryRootModel.modelForRow(index)
++                            width: (landing.width - 30) / 4
++                            spacing: 4
++                            PC3.Button {
++                                width: parent.width
++                                height: width * 0.8
++                                Accessible.name: categoryCard.display
++                                onClicked: categoryMenu.open()
++                                contentItem: Grid {
++                                    columns: 2
++                                    Repeater {
++                                        model: categoryCard.apps ? Math.min(4,categoryCard.apps.count) : 0
++                                        delegate: Item {
++                                            required property int index
++                                            width: parent.width / 2; height: parent.height / 2
++                                            Kirigami.Icon {
++                                                anchors.centerIn: parent; width: 24; height: 24
++                                                source: categoryCard.apps.data(categoryCard.apps.index(parent.index,0), Qt.DecorationRole)
++                                            }
++                                        }
++                                    }
++                                }
++                                Menu {
++                                    id: categoryMenu
++                                    Instantiator {
++                                        model: categoryCard.apps
++                                        MenuItem {
++                                            required property int index
++                                            text: categoryCard.apps.data(categoryCard.apps.index(index,0), Qt.DisplayRole)
++                                            enabled: text.length > 0
++                                            onTriggered: { categoryCard.apps.trigger(index,"",null); root.toggle(); }
++                                        }
++                                        onObjectAdded: (index, object) => categoryMenu.insertItem(index,object)
++                                        onObjectRemoved: (index, object) => categoryMenu.removeItem(object)
++                                    }
++                                }
++                            }
++                            PC3.Label { width: parent.width; text: categoryCard.display; horizontalAlignment: Text.AlignHCenter; elide: Text.ElideRight }
++                        }
++                    }
++                }
+                 }
+             }
+             // PAGE 2
+@@ -3301,6 +3340,7 @@
+         rootItem.loadFolders();
+         rootItem.loadAllAppsFolders();
+         rootItem.loadLaunchCounts();
++        ensureCategoryModel();
+         rootModel.refreshed.connect(setModels);
+         reset();
+         rootModel.refresh();

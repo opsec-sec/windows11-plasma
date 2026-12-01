@@ -115,7 +115,11 @@ class Manager(Gtk.ApplicationWindow):
             pointer = ctypes.pythonapi.PyCapsule_GetPointer
             pointer.argtypes = [ctypes.py_object,ctypes.c_char_p]
             pointer.restype = ctypes.c_void_p
-            self.connect("map",lambda widget: native.enable_backdrop(pointer(widget.__gpointer__,None)))
+            def update_backdrop(widget, *_):
+                effect = native.enable_backdrop if widget.get_mapped() and widget.is_active() else native.disable_backdrop
+                effect(pointer(widget.__gpointer__,None))
+            self.connect("map",update_backdrop)
+            self.connect("notify::is-active",update_backdrop)
             self.connect("unmap",lambda widget: native.disable_backdrop(pointer(widget.__gpointer__,None)))
         self.set_default_size(755, 528)
         self.set_icon_name("utilities-system-monitor")

@@ -3,7 +3,7 @@ set -euo pipefail
 repo=$1 cache=$2 theme=$3
 data="${XDG_DATA_HOME:-$HOME/.local/share}"
 config="${XDG_CONFIG_HOME:-$HOME/.config}"
-mkdir -p "$data/windows-modern/Explorer Home" "$data/wallpapers"
+mkdir -p "$data/windows-modern/This PC" "$data/windows-modern/Explorer Home" "$data/wallpapers"
 fetch_verified() {
     local url=$1 checksum=$2 output=$3
     if ! echo "$checksum  $output" | sha256sum --check --status 2>/dev/null; then
