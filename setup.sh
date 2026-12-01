@@ -104,6 +104,7 @@ done
 unset WM_BATCH
 if [[ -d "$data/plasma/plasmoids/menu.11.next" ]]; then op=--upgrade; else op=--install; fi
 kpackagetool6 --type Plasma/Applet "$op" "$menu"
+python3 "$repo/scripts/taskbar-icons.py"
 "$repo/scripts/install-binaries.sh" "$cache/build-dolphin" "$cache/build-tray"
 # Build a complete shell overlay. KPackage rejects symlinks into the system shell.
 overlay="$data/plasma/shells/org.kde.plasma.desktop"
@@ -131,5 +132,6 @@ if ! python3 "$repo/scripts/panel.py"; then
 fi
 systemctl --user start plasma-plasmashell.service
 trap - EXIT
+qdbus6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript "$(cat "$repo/scripts/taskbar-layout.js")"
 plasma-apply-wallpaperimage "$data/wallpapers/Windows-11-Bloom-Dark.jpg"
 echo "Installed. Original settings: $backup"
