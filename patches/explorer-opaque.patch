@@ -1,0 +1,36 @@
+--- a/src/dolphinmainwindow.cpp
++++ b/src/dolphinmainwindow.cpp
+@@ -7,7 +7,6 @@
+  */
+ 
+ #include "dolphinmainwindow.h"
+-#include <KWindowEffects>
+ #include <QMouseEvent>
+ #include <QWindow>
+ #include "explorerhomelocation.h"
+@@ -147,25 +146,6 @@
+     , m_sessionSaveWatcher(nullptr)
+     , m_sessionSaveScheduled(false)
+ {
+-    if (KWindowSystem::isPlatformWayland()) {
+-        setAttribute(Qt::WA_TranslucentBackground);
+-        connect(qApp, &QGuiApplication::focusWindowChanged, this, [this](QWindow *focused) {
+-            auto *surface = windowHandle();
+-            if (!surface) return;
+-            // Submit on first focus too: Wayland capabilities arrive asynchronously.
+-            const bool active = focused == surface;
+-            KWindowEffects::enableBlurBehind(surface, active);
+-            setProperty("explorerBackdrop", active);
+-            style()->unpolish(this);
+-            style()->polish(this);
+-            for (auto *bar : findChildren<QToolBar *>()) {
+-                bar->style()->unpolish(bar);
+-                bar->style()->polish(bar);
+-                bar->update();
+-            }
+-            update();
+-        });
+-    }
+     Q_INIT_RESOURCE(dolphin);
+ 
+     new MainWindowAdaptor(this);
